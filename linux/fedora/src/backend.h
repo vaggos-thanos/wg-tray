@@ -17,6 +17,10 @@ class Backend : public QObject {
  Q_PROPERTY(bool autoUpdates READ autoUpdates WRITE setAutoUpdates NOTIFY updateChanged)
  Q_PROPERTY(QString updateMessage READ updateMessage NOTIFY updateChanged)
  Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY updateChanged)
+ Q_PROPERTY(QString updateStage READ updateStage NOTIFY updateChanged)
+ Q_PROPERTY(QString nextVersion READ nextVersion NOTIFY updateChanged)
+ Q_PROPERTY(bool customChannel READ customChannel NOTIFY updateChanged)
+ Q_PROPERTY(bool installing READ installing NOTIFY updateChanged)
  Q_PROPERTY(bool updateAvailable READ updateAvailable NOTIFY updateChanged)
  Q_PROPERTY(QObject* location READ location CONSTANT)
  Q_PROPERTY(QUrl logoUrl READ logoUrl NOTIFY logoChanged)
@@ -42,9 +46,14 @@ public:
  void setAutoUpdates(bool enabled);
  QString updateMessage()const{return m_updateMessage;}
  bool checkingUpdates()const{return m_checkingUpdates;}
- bool updateAvailable()const{return !m_nextVersion.isEmpty();}
+ bool updateAvailable()const{return m_updateStage=="available" && !m_nextVersion.isEmpty();}
+ QString updateStage()const{return m_updateStage;}
+ QString nextVersion()const{return m_nextVersion;}
+ bool customChannel()const{return m_customChannel;}
+ bool installing()const{return m_installing;}
+ Q_INVOKABLE void restartUpdated();
  Q_INVOKABLE void checkUpdates(bool download);
- QVariantList profiles() const{return m_profiles;} bool busy()const{return m_busy;} bool ready()const{return m_ready;} QString error()const{return m_error;} QString notice()const{return m_notice;} int activeCount()const;
+ QVariantList profiles() const{return m_profiles;} bool busy()const{return m_busy||m_installing;} bool ready()const{return m_ready;} QString error()const{return m_error;} QString notice()const{return m_notice;} int activeCount()const;
  bool opened()const{return m_opened;} void setOpened(bool); int refreshSeconds()const{return m_seconds;} void setRefreshSeconds(int);
  Q_INVOKABLE bool saveApps(const QString &name,const QString &mode,const QString &revision,const QStringList &previous,const QStringList &apps);
  Q_INVOKABLE QVariantList installedApps() const; Q_INVOKABLE bool addManualApp(const QString&); Q_INVOKABLE QStringList selectedApps(const QString&) const; Q_INVOKABLE void saveRouting(const QString&,const QString&,const QString&,const QString&,const QStringList&); Q_INVOKABLE void launchRoutedApp(const QString&,const QString&);
@@ -56,7 +65,8 @@ private:
  QString m_reconnect,m_reconnectRev;
  QHash<QString,QString> m_icons;
  bool m_iconsLoaded=false;
- bool m_checkingUpdates=false;
+ bool m_checkingUpdates=false,m_installing=false,m_customChannel=false;
+ QString m_updateStage="idle";
  QProcess m_scope; QTimer m_scopeTimer; QString m_scopeName,m_launchProfile,m_launchId; QStringList m_routeApps; QString m_routeMode; bool m_loginChecked=false; qint64 m_ignoreRouteUntil=0;
  GeoLookup m_geo; bool m_geoAwaitInspect=false,m_geoActionSucceeded=false,m_geoHaveBaseline=false;
  QVariantList m_profiles; bool m_busy=false,m_ready=false,m_opened=false,m_pending=false; int m_seconds=5,m_fd=-1; QString m_error,m_notice,m_op,m_name,m_path; QStringList m_disconnect; QProcess m_proc; QTimer m_timer,m_debounce; QSocketNotifier* m_notifier=nullptr; QFileSystemWatcher m_files; QElapsedTimer m_clock; struct Sample{qulonglong rx=0,tx=0; qint64 at=0,since=0;}; QHash<QString,Sample> m_samples; QByteArray m_input;

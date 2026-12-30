@@ -11,8 +11,8 @@ using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-[assembly:System.Reflection.AssemblyVersion("0.5.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.5.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.5.1.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.5.1.0")]
 [assembly:System.Reflection.AssemblyProduct("WG Tray")]
 [assembly:System.Reflection.AssemblyTitle("WG Tray")]
 [assembly:System.Reflection.AssemblyCompany("WG Tray contributors")]
@@ -21,7 +21,7 @@ namespace WGTray {
  static class Program {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   [STAThread] static int Main(string[] args){
-   bool check=args.Contains("--self-test"),setup=args.Length==2&&args[0]=="--setup-ready";
+   bool check=args.Contains("--self-test"),setup=args.Length==2&&(args[0]=="--setup-ready"||args[0]=="--update-ready");
    try{
     if(check)return Probe();
     return Run(args,setup);
@@ -66,6 +66,7 @@ namespace WGTray {
      if(setup){
       Guid token=Guid.ParseExact(args[1],"N");
       t.Shown+=(s,e)=>t.BeginInvoke(new Action(()=>{
+       if(args[0]=="--update-ready")t.ShowUpdateResult();
        try{using(var ev=EventWaitHandle.OpenExisting(@"Local\WGTray.Ready."+token.ToString("N")))ev.Set();}
        catch(WaitHandleCannotBeOpenedException){}
       }));
@@ -127,8 +128,8 @@ namespace WGTray {
    menu.Items.Add("Settings",null,(s,e)=>{OpenPanel();Go("settings");});
    menu.Items.Add("Quit tray (keep tunnels)",null,(s,e)=>Quit());
    tray.ContextMenuStrip=menu;tray.Visible=true;
-   tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left){if(skipClick){skipClick=false;return;}if(Visible){afterInspect=null;Hide();}else OpenPanel();}};
-   Deactivate+=(s,e)=>{if(dialog||quitting)return;afterInspect=null;Hide();skipClick=true;var t=new System.Windows.Forms.Timer{Interval=200};t.Tick+=(sender,args)=>{t.Dispose();skipClick=false;};t.Start();};
+   tray.MouseClick+=(s,e)=>{if(updating){Show();Activate();return;}if(e.Button==MouseButtons.Left){if(skipClick){skipClick=false;return;}if(Visible){afterInspect=null;Hide();}else OpenPanel();}};
+   Deactivate+=(s,e)=>{if(dialog||quitting||updating)return;afterInspect=null;Hide();skipClick=true;var t=new System.Windows.Forms.Timer{Interval=200};t.Tick+=(sender,args)=>{t.Dispose();skipClick=false;};t.Start();};
    debounce.Tick+=async(s,e)=>{debounce.Stop();await Inspect(true);};
    location.Changed+=value=>Post(()=>{if(!geoOn)return;var a=value.Split('\n');ip=a[0];city=a.Length>1?a[1]:"";if(page=="home")Invalidate();});
    NetworkChange.NetworkAddressChanged+=Network;
@@ -136,7 +137,7 @@ namespace WGTray {
    SystemEvents.UserPreferenceChanged+=Preference;SystemEvents.PowerModeChanged+=Power;
    routeCallback=(c,r,k)=>Network(null,EventArgs.Empty);
    NotifyRouteChange2(0,routeCallback,IntPtr.Zero,false,out routeHandle);
-   exitWait=ThreadPool.RegisterWaitForSingleObject(exitSignal,(obj,timeout)=>Post(()=>{if(!busy&&!dialog)Quit();}),null,-1,false);
+   exitWait=ThreadPool.RegisterWaitForSingleObject(exitSignal,(obj,timeout)=>Post(()=>{if(waitingForSetup){quitting=true;Close();}else if(!busy&&!dialog)Quit();}),null,-1,false);
    Shown+=async(s,e)=>{
     Hide();int round=2;try{DwmSetWindowAttribute(Handle,33,ref round,4);}catch{}
     string scan=null;
@@ -189,6 +190,8 @@ namespace WGTray {
    }
   }
   void OpenPanel(){
+   if(updating){Show();Activate();return;}
+   justUpdated=false;
    screen=Screen.FromPoint(Cursor.Position).WorkingArea;
    Go("home");Show();Activate();CheckFeed(false);Post(async()=>await Inspect(false));
   }
@@ -252,9 +255,10 @@ namespace WGTray {
    SetIcon(c,state);SetMeter();LayoutPage();Invalidate();
   }
   void Go(string next){
+   if(updating&&next!="update")return;
    afterInspect=null;page=next;offset=0;ui.Hover=ui.Focus="";ui.Targets.Clear();
    if(next!="routing"){search.Hide();rules.Hide();if(next!="details"){all=null;ClearIcons();}}
-   if(next!="update"){digest.Hide();url.Hide();}
+   if(next!="manual"){digest.Hide();url.Hide();}
    if(next=="home")current=null;
    Present();
   }

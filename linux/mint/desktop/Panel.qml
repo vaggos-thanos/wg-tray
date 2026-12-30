@@ -9,8 +9,8 @@ Rectangle {
     implicitWidth: 380
     implicitHeight: Math.min(680, Math.max(190, mainColumn.implicitHeight+30))
     property bool keepOpen: backend.busy || formMode !== ""
-    function resetPanel() { closeForm(); selected="";showSettings=false;diagnosis=false }
-    function openSettings() { closeForm();selected=""; showSettings=true }
+    function resetPanel() { if(backend.installing)return;updatePage=false;closeForm(); selected="";showSettings=false;diagnosis=false }
+    function openSettings() { if(backend.installing)return;updatePage=false;closeForm();selected=""; showSettings=true }
     function disconnectPrompt() { begin("all", "") }
     property string selected: ""
     property string formMode: ""
@@ -19,6 +19,7 @@ Rectangle {
     property string formText: ""
     property string formRev: ""
     property bool acknowledged: false
+    property bool updatePage: false
     property bool showSettings: false
     property bool light: backend.appearance==="Light" || (backend.appearance==="System" && systemPalette.window.hslLightness>0.5)
     SystemPalette { id: systemPalette }
@@ -109,6 +110,8 @@ Rectangle {
         return null
     }
     function begin(mode, name) {
+        if(backend.installing)return
+        updatePage=false
         backend.clearMessage()
         formMode=""; formName=name || ""; formMode=mode; formPath=""; formText=""; formRev=""; acknowledged=false
         showSettings=false
@@ -162,14 +165,15 @@ Rectangle {
                     Layout.fillWidth: true; spacing: 9
                     Image { visible: root.home; Layout.preferredWidth: 38; Layout.preferredHeight: 38; source: backend.logoUrl; fillMode: Image.PreserveAspectFit }
                     Btn {
-                        visible: !root.home; text:"‹"; fs:30; flat:true; Accessible.name:"Back"
-                        onClicked: { if(root.formMode)root.closeForm(); else root.resetPanel() }
+                        visible: !root.home;enabled:!backend.installing; text:"‹"; fs:30; flat:true; Accessible.name:"Back"
+                        onClicked: { if(root.updatePage)root.updatePage=false;else if(root.formMode)root.closeForm(); else root.resetPanel() }
                     }
                     T {
                         Layout.fillWidth: true; font.bold: true; font.pixelSize: 20
-                        text: root.showSettings?"Settings":root.formMode==="routing"?"Routing":root.formMode==="conflict"||root.formMode==="startupconflict"?"Routing conflict":root.formMode?"WG Tray":root.detail?root.selected:"WG Tray"
+                        text:root.updatePage?"Updates":root.showSettings?"Settings":root.formMode==="routing"?"Routing":root.formMode==="conflict"||root.formMode==="startupconflict"?"Routing conflict":root.formMode?"WG Tray":root.detail?root.selected:"WG Tray"
                     }
-                    Btn { visible: root.home; text:backend.updateAvailable?"Update  ⚙":"⚙"; fs:backend.updateAvailable?15:23; ink:backend.updateAvailable?root.green:root.foreground; flat:true; Accessible.name:"Settings"; onClicked:root.openSettings() }
+                    Btn { visible: root.home; text:backend.updateAvailable?"Update  ⚙":"⚙"; fs:backend.updateAvailable?15:23; ink:backend.updateAvailable?root.green:root.foreground; flat:true; Accessible.name:"Settings"; onClicked:{root.openSettings();if(backend.updateAvailable||backend.updateStage==="installed")root.updatePage=true} }
+                    Image { visible:root.updatePage;Layout.preferredWidth:33; Layout.preferredHeight:33;source:backend.logoUrl;fillMode:Image.PreserveAspectFit }
                     Toggle {
                         visible: root.detail; value: !!root.tunnel && root.tunnel.active
                         enabled: !!root.tunnel && root.tunnel.managed && !root.tunnel.blocked && backend.ready && !backend.busy
@@ -269,7 +273,7 @@ Rectangle {
                 RowLayout {
                     visible:root.home;Layout.fillWidth:true;spacing:16
                     T { Layout.fillWidth:true; text:backend.busy&&!backend.ready?"Checking…":!backend.ready?"Unavailable":"↓  "+root.rate(root.total("rxRate"))+"     ↑  "+root.rate(root.total("txRate"));color:root.muted;font.pixelSize:13 }
-                    T { text:"v0.5.0";color:root.muted;font.pixelSize:12 }
+                    T { text:"v0.5.1";color:root.muted;font.pixelSize:12 }
                 }
                 ColumnLayout {
                     id: details
@@ -399,12 +403,11 @@ Rectangle {
                     }
                 }
                 ColumnLayout {
-                    Layout.fillWidth:true;visible:root.showSettings&&root.formMode==="";spacing:8
+                    Layout.fillWidth:true;visible:root.showSettings&&!root.updatePage&&root.formMode==="";spacing:8
                     Btn { Layout.fillWidth:true;text:"Theme   ·   "+backend.appearance+"   ›"; onClicked: backend.appearance=backend.appearance==="Dark"?"Light":backend.appearance==="Light"?"System":"Dark" }
                     Option {title:"Show public IP";value:backend.location.enabled;onPressed:backend.location.enabled=!value}
                     T { Layout.fillWidth:true;wrapMode:Text.Wrap;text:"ip-api.com sees the desktop IP over HTTP. App traffic can use another exit.";font.pixelSize:12;color:root.muted }
                     Option {title:"Hide IP on screen";value:backend.maskIp;onPressed:backend.maskIp=!value}
-                    Option {title:"Daily update check";value:backend.autoUpdates;onPressed:backend.autoUpdates=!value}
                     Line {}
                     RowLayout {
                         T { text:"Refresh while open (s)";Layout.fillWidth:true }
@@ -414,13 +417,93 @@ Rectangle {
                     T { Layout.fillWidth:true;visible:root.diagnosis;wrapMode:Text.Wrap;color:root.muted;font.pixelSize:13
                         text:"wg-quick · "+(backend.ready?backend.activeCount+" active / "+backend.profiles.length+" profiles":"Status unavailable")+"\nIP lookup · "+backend.location.status+"\nProfiles · /etc/wireguard" }
                     Line {}
-                    T { text:"WG Tray 0.5.0";font.bold:true;font.pixelSize:17 }
-                    T { Layout.fillWidth:true;text:backend.updateMessage||"Signed release channel";color:root.muted;wrapMode:Text.Wrap;font.pixelSize:13 }
-                    RowLayout {
-                        Btn { Layout.fillWidth:true; text:"Check for updates";enabled:!backend.checkingUpdates;onClicked:backend.checkUpdates(false) }
-                        Btn { Layout.fillWidth:true;visible:backend.updateAvailable;text:"Download";solid:true;enabled:!backend.checkingUpdates;onClicked:backend.checkUpdates(true) }
-                    }
+                    T { text:"WG Tray 0.5.1";font.bold:true;font.pixelSize:17 }
+                    Btn { Layout.fillWidth:true;solid:backend.updateAvailable;text:backend.updateAvailable?"Update to "+backend.nextVersion+"   ›":backend.updateStage==="installed"?"Update installed   ›":"Updates   ›"
+                        onClicked:{root.updatePage=true;if(backend.updateStage==="idle")backend.checkUpdates(false)} }
                     Btn { Layout.fillWidth:true;visible:backend.activeCount>0;text:"Disconnect managed tunnels…";enabled:!backend.busy;onClicked:root.disconnectPrompt() }
+                }
+                ColumnLayout {
+                    id: updates
+                    Layout.fillWidth:true;visible:root.showSettings && root.updatePage;spacing:12
+                    readonly property string stage:backend.updateStage
+                    readonly property bool done:stage==="installed"
+                    readonly property bool progress:backend.installing
+                    readonly property bool failed:stage==="error"
+                    readonly property color ink:failed?root.amber:root.green
+                    Rectangle {
+                        Layout.fillWidth:true;implicitHeight:92;radius:12
+                        color:Qt.tint(root.color,Qt.rgba(updates.ink.r,updates.ink.g,updates.ink.b,0.09))
+                        border.color:Qt.rgba(updates.ink.r,updates.ink.g,updates.ink.b,0.28)
+                        Canvas {
+                        width: parent.width*0.48; height: parent.height-2; anchors.right: parent.right; y:1
+                        property color tint: updates.ink
+                        onTintChanged:requestPaint()
+                        onPaint:{
+                            const ctx=getContext("2d");ctx.clearRect(0,0,width,height)
+                            ctx.strokeStyle=tint;ctx.lineWidth=1
+                            for(let i=0;i<12;i++){
+                                let x=i*7
+                                ctx.globalAlpha=0.07+i*0.012;ctx.beginPath()
+                                ctx.moveTo(x,height);ctx.bezierCurveTo(x+20,height*0.5,x+65,height*0.78,x+76,0);ctx.stroke()
+                            }
+                        }
+                    }
+                        RowLayout {
+                            anchors.fill:parent;anchors.margins:14;spacing:12
+                            Rectangle {
+                                implicitWidth:36;implicitHeight:36;radius:18
+                                color:"transparent";border.width:2;border.color:updates.ink
+                                T { anchors.centerIn:parent;font.pixelSize:21;color:updates.ink
+                                    text:updates.failed?"!":backend.checkingUpdates?"…":backend.updateAvailable?"↓":updates.stage==="idle"?"↻":"✓" }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth:true;spacing:3
+                                T { Layout.fillWidth:true;font.pixelSize:18;font.bold:true
+                                    text:updates.failed?"Update failed":updates.done?"Update installed":updates.progress?(backend.customChannel?"Downloading":"Installing update"):backend.updateAvailable?"Update available":updates.stage==="current"?"Up to date":updates.stage==="saved"?"Download verified":backend.checkingUpdates?"Checking…":"WG Tray updates" }
+                                T { Layout.fillWidth:true;color:root.muted; text:"WG Tray   "+(updates.done?backend.nextVersion:"0.5.1"+(backend.nextVersion?"   →   "+backend.nextVersion:"")) }
+                            }
+                        }
+                    }
+                    Line {}
+                    ColumnLayout {
+                        Layout.fillWidth:true;visible:!updates.progress&&!updates.done;spacing:10
+                        RowLayout { T { Layout.fillWidth:true;text:"Platform" } T { text:"Mint 22 · x64";color:root.muted } }
+                        Line {}
+                        RowLayout { T { Layout.fillWidth:true;text:"Channel" } T { text:backend.customChannel?"Custom · source only":"Stable";color:root.muted } }
+                        Line {}
+                        Option { title:"Daily update check";value:backend.autoUpdates;onPressed:backend.autoUpdates=!value }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth:true;visible:updates.progress||updates.done;spacing:12
+                        Repeater {
+                            model:backend.customChannel?["Download source","Verify signature and SHA-256"]:updates.done?["Package verified","Installed version confirmed"]:["Download package","Verify signature and SHA-256",updates.stage==="approval"?"Administrator approval":"Install package"]
+                            delegate: RowLayout {
+                                required property int index
+                                required property string modelData
+                                readonly property int step:updates.done?3:updates.stage==="download"?0:updates.stage==="verify"?1:2
+                                T { text:index<parent.step?"✓":index===parent.step?"●":"○";color:index<=parent.step?root.green:root.muted;font.pixelSize:18;Layout.preferredWidth:24 }
+                                T { Layout.fillWidth:true;text:modelData;color:index<=parent.step?root.foreground:root.muted }
+                            }
+                        }
+                        Rectangle {
+                            Layout.fillWidth:true;implicitHeight:7;visible:updates.progress;radius:4;color:root.field
+                            Rectangle {
+                                height:parent.height;radius:4;color:root.green
+                                width:parent.width*(updates.stage==="download"?0.1:updates.stage==="verify"?0.35:updates.stage==="approval"?0.66:0.8)
+                            }
+                        }
+                    }
+                    T {
+                        Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:13;color:updates.failed?root.amber:root.muted
+                        text:updates.done&&backend.updateMessage==="Update installed"?"Restart WG Tray to use the new version. Tunnels stay running.":backend.updateAvailable?(backend.customChannel?"Custom channels support source downloads only.":"Administrator approval required. Profiles are kept."):backend.updateMessage||"Check the signed release channel."
+                    }
+                    Btn {
+                        visible:!updates.progress;Layout.fillWidth:true;solid:true
+                        text:updates.done?"Restart WG Tray":backend.updateAvailable?(backend.customChannel?"Download source":"Download & install"):updates.failed?"Retry":"Check for updates"
+                        enabled:!backend.checkingUpdates&&(!(backend.updateAvailable||updates.done)||!backend.busy)
+                        onClicked:{if(updates.done)backend.restartUpdated();else backend.checkUpdates(backend.updateAvailable)}
+                    }
+                    Btn { Layout.fillWidth:true;visible:updates.done;flat:true;text:"Later";onClicked:root.resetPanel() }
                 }
             }
         }

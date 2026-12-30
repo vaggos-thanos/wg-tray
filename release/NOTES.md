@@ -1,9 +1,9 @@
-WG Tray 0.5.0 brings a compact native popup to Fedora KDE, Linux Mint and Windows. Open a tunnel for a traffic graph, handshake status, startup and routing. Settings includes theme selection, diagnostics and IP masking. Turn off public IP lookup separately to stop requests.
+WG Tray 0.5.1 adds **Download & install** to the native tray. This release installs the new updater. If you are using 0.5.0, use its existing download or installer flow once. Look for **v0.5.1** in the footer.
 
-- Reconnect checks for conflicts before restoring the connection. Traffic may use the ordinary network during the gap. A failed restart can leave the tunnel disconnected.
-- On Linux, choose apps by name or source and add executable AppImages. Relaunch selected apps from WG Tray. Flatpak and Snap entries are visible but remain unsupported for routed launch.
-- Windows shows native WireGuard adapter traffic when available. WireSock counters and restricted handshake information are marked unavailable.
-- From 0.4.5, check for updates in Settings. After upgrading, look for **v0.5.0** in the footer.
+- Future official updates recheck the signed release and SHA-256 and request normal system approval. Daily checks never initiate installation.
+- Fedora KDE and Mint use the system package manager and confirm the installed version. Choose **Reload Plasma** on Fedora or **Restart WG Tray** on Mint when convenient.
+- Windows updates use the existing installer without a second wizard. UAC stays enabled and the tray restarts after file verification. The standalone installer retains setup and repair options.
+- Existing profiles and tunnel services are kept. Custom Linux source channels remain download-only.
 
 - **Windows 10/11 x64** · Run the EXE. The installer has no Authenticode signature. Keep SmartScreen and UAC enabled.
 - **Fedora 44 KDE x86_64** · Install the RPM with dnf and reload Plasma.

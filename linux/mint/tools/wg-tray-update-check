@@ -1,11 +1,11 @@
 #!/usr/bin/python3 -I
-"""Non-root update check. Never execute a download."""
-import base64, hashlib, json, os, re, subprocess, sys, tempfile, time
+"""Verify the signed feed and install only the authenticated native package."""
+import fcntl, signal, base64, hashlib, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
-CURRENT="0.5.0"
+CURRENT="0.5.1"
 CHANNEL=Path("/etc/wg-tray")
 TARGET="mint"
 LIMIT=16*1024*1024
@@ -34,11 +34,12 @@ def version(v):
     require(re.fullmatch(r"(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}",v,re.ASCII))
     return tuple(map(int,v.split(".")))
 
-def check(channel,target,download=None):
-    custom=(channel/"feed-url").exists() or (channel/"release-public.pem").exists()
-    feed=(channel/"feed-url").read_text().strip() if custom else "https://updates.vaggos.dev/stable.json"
-    key=channel/"release-public.pem" if custom else Path("/usr/share/wg-tray/release-public.pem")
-    envelope=json.loads(fetch(feed,65536))
+PUBLIC=Path("/usr/share/wg-tray/release-public.pem")
+PROGRAM="/usr/libexec/wg-tray-update-check"
+
+def signed_asset(raw,key,target,custom=False):
+    require(0<len(raw)<=65536)
+    envelope=json.loads(raw)
     payload=base64.b64decode(envelope["payload"],validate=True)
     signature=base64.b64decode(envelope["signature"],validate=True)
     with tempfile.TemporaryDirectory() as folder:
@@ -50,10 +51,9 @@ def check(channel,target,download=None):
     manifest=json.loads(payload)
     require(manifest["product"]=="wg-tray" and manifest["channel"]=="stable" and manifest["schema"]==1)
     now=time.time()
-    require(manifest["issued"]<=now+300 and now<manifest["expires"]<=manifest["issued"]+93*86400)
+    require(0<manifest["issued"]<=now+300 and now<manifest["expires"]<=manifest["issued"]+93*86400)
     v=manifest["version"]
-    if version(v)<=version(CURRENT):
-        return {"message":"No newer release in the signed feed."}
+    version(v)
     if custom:
         asset=manifest["assets"][target]
         filename=("wg-tray-mint-" if target=="mint" else "wg-tray-")+v+".tar.gz"
@@ -63,12 +63,89 @@ def check(channel,target,download=None):
         require(asset["url"]==f"https://github.com/vaggos-thanos/wg-tray/releases/download/v{v}/{filename}")
     require(asset["name"]==filename and re.fullmatch("[0-9a-f]{64}",asset["sha256"]))
     location=url(asset["url"])
+    return v,filename,location,asset["sha256"]
+
+def native_version(target):
+    if target=="mint":
+        query=["/usr/bin/dpkg-query","-W","-f=${db:Status-Status} ${Version} ${Architecture}","wg-tray-mint"]
+        status,v,arch=subprocess.check_output(query,timeout=10).decode().split()
+        require(status=="installed" and arch=="amd64")
+    else:
+        query=["/usr/bin/rpm","-q","--qf","%{VERSION} %{ARCH}","wg-tray"]
+        v,arch=subprocess.check_output(query,timeout=10).decode().split()
+        require(arch=="x86_64")
+    version(v)
+    return v
+
+def apply_package(raw,data,expected,target):
+    # Only signed official metadata can select the package. No caller path,
+    # URL, public key, package name or shell command is accepted.
+    require(target==TARGET)
+    v,filename,_,digest=signed_asset(raw,PUBLIC,target)
+    require(expected==v and version(v)>version(CURRENT))
+    require(0<len(data)<=LIMIT and hashlib.sha256(data).hexdigest()==digest)
+    with open("/run/wg-tray-update.lock","a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        require(native_version(target)==CURRENT)
+        with tempfile.TemporaryDirectory(prefix="wg-tray-",dir="/var/cache") as directory:
+            package=Path(directory)/filename
+            with package.open("xb") as out:
+                out.write(data)
+            if target=="mint":
+                command=["/usr/bin/apt-get","-y","--no-remove","--only-upgrade","install",str(package)]
+            else:
+                command=["/usr/bin/dnf","-y","install",str(package)]
+            env={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","HOME":"/root","LC_ALL":"C","DEBIAN_FRONTEND":"noninteractive"}
+            event("installing")
+            subprocess.run(command,check=True,env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL)
+            require(native_version(target)==v)
+
+def apply_stdin(stream,expected):
+    require(os.geteuid()==0)
+    version(expected)
+    os.umask(0o077)
+    signal.alarm(30)
+    length=int.from_bytes(stream.read(4),"big")
+    require(0<length<=65536)
+    raw=stream.read(length)
+    data=stream.read(LIMIT+1)
+    signal.alarm(0)
+    require(len(raw)==length)
+    apply_package(raw,data,expected,TARGET)
+
+def event(stage):
+    print(json.dumps({"stage":stage}),flush=True)
+
+def check(channel,target,download=None,install=None):
+    custom=(channel/"feed-url").exists() or (channel/"release-public.pem").exists()
+    require(not (install and custom))
+    feed=(channel/"feed-url").read_text().strip() if custom else "https://updates.vaggos.dev/stable.json"
+    key=channel/"release-public.pem" if custom else Path("/usr/share/wg-tray/release-public.pem")
+    raw=fetch(feed,65536)
+    v,filename,location,digest=signed_asset(raw,key,target,custom)
+    if version(v)<=version(CURRENT):
+        return {"message":"You are up to date.","stage":"current"}
+    if install is not None:
+        require(not custom and install==v and native_version(target)==CURRENT)
+        event("download")
+        data=fetch(location,LIMIT)
+        event("verify")
+        require(hashlib.sha256(data).hexdigest()==digest)
+        event("approval")
+        packet=len(raw).to_bytes(4,"big")+raw+data
+        child=subprocess.run(["/usr/bin/pkexec","--disable-internal-agent",PROGRAM,"--apply",v],input=packet)
+        if child.returncode in (126,127):
+            return {"stage":"error","message":"Administrator approval cancelled or denied."}
+        if child.returncode:
+            return {"stage":"error","message":"Install failed. Check your package manager and installed version."}
+        require(native_version(target)==v)
+        return {"stage":"installed","message":"Update installed","version":v}
     if download is None:
-        return {"message":"WG Tray "+v+" available.","version":v}
+        return {"stage":"available","message":"WG Tray "+v+" available.","version":v,"custom":custom}
     folder,expected=download
     require(expected==v and folder.is_absolute())
     data=fetch(location,LIMIT)
-    require(hashlib.sha256(data).hexdigest()==asset["sha256"])
+    require(hashlib.sha256(data).hexdigest()==digest)
     folder.mkdir(parents=True,exist_ok=True)
     dest=folder/filename
     with tempfile.NamedTemporaryFile(dir=folder) as temp:
@@ -79,11 +156,22 @@ def check(channel,target,download=None):
     return {"message":"Verified and saved to "+str(dest)}
 
 if __name__=="__main__":
+    if os.geteuid()==0:
+        if len(sys.argv)!=3 or sys.argv[1]!="--apply":
+            sys.exit(1)
+        try:
+            apply_stdin(sys.stdin.buffer,sys.argv[2])
+        except Exception:
+            sys.exit(1)
+        sys.exit(0)
     try:
-        require(len(sys.argv) in (1,3) and os.geteuid()!=0)
-        result=check(CHANNEL,TARGET,(Path(sys.argv[1]),sys.argv[2]) if len(sys.argv)==3 else None)
+        require(len(sys.argv) in (1,3))
+        if len(sys.argv)==3 and sys.argv[1]=="--install":
+            result=check(CHANNEL,TARGET,install=sys.argv[2])
+        else:
+            result=check(CHANNEL,TARGET,(Path(sys.argv[1]),sys.argv[2]) if len(sys.argv)==3 else None)
     except FileExistsError:
-        result={"message":"File already exists. Move it before downloading again."}
+        result={"stage":"error","message":"File already exists. Move it before downloading again."}
     except Exception:
-        result={"message":"Update check failed. Verify the connection, signing key, clock and release feed."}
-    print(json.dumps(result))
+        result={"stage":"error","message":"Update failed. Check the connection, signature and installed version."}
+    print(json.dumps(result),flush=True)

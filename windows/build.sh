@@ -18,4 +18,5 @@ mono dist/WGTray.exe --self-test
 pwsh -NoProfile -File tests/Requirements.Tests.ps1
 pwsh -NoProfile -File tests/Discovery.Tests.ps1
 pwsh -NoProfile -File tests/Enrollment.Tests.ps1
+pwsh -NoProfile -File tests/Update.Tests.ps1
 makensis -V2 Setup.nsi

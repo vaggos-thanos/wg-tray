@@ -38,13 +38,13 @@ namespace WGTray {
    rowCount=Math.Max(1,Math.Min(6,(room-appHeight-footer)/42));
    height=page=="home"?261+Math.Min(capacity,Math.Max(1,rows.Count))*66:
     page=="settings"?545:page=="routing"?(mode=="original"?304:Core.IsApps(mode)?appHeight+rowCount*42:410):
-    page=="conflict"?375:page=="update"?436:526;
+    page=="conflict"?375:(page=="update"||page=="manual")?436:526;
    if(page=="routing"){
     search.Visible=Core.IsApps(mode);rules.Visible=mode.StartsWith("networks");
     if(Core.IsApps(mode))Field(search,18,181,245,35);
     if(mode.StartsWith("networks"))Field(rules,18,207,324,121);
    }
-   if(page=="update"){Field(url,18,126,324,36);Field(digest,18,201,324,36);}
+   if(page=="manual"){Field(url,18,126,324,36);Field(digest,18,201,324,36);}
    height+=footer;
    Size size=new Size(ScalePx(360),ScalePx(height));
    var pt=new Point(Math.Max(screen.Left,screen.Right-size.Width-10),Math.Max(screen.Top,screen.Bottom-size.Height-10));
@@ -77,7 +77,7 @@ namespace WGTray {
   protected override void OnMouseClick(MouseEventArgs e){base.OnMouseClick(e);if(e.Button==MouseButtons.Left)InvokeHit(HitAt(e.Location));}
   void ScrollList(int by){offset=Math.Max(0,offset+by);ui.Focus="";Invalidate();}
   protected override void OnMouseWheel(MouseEventArgs e){base.OnMouseWheel(e);ScrollList(e.Delta>0?-1:1);}
-  void Back(){if(page=="home"){afterInspect=null;Hide();}else if(page=="routing")Go("details");else if(page=="update")Go("settings");else Go("home");}
+  void Back(){if(page=="home"){afterInspect=null;Hide();}else if(page=="routing")Go("details");else if(page=="manual")Go("update");else if(page=="update"){justUpdated=false;Go("settings");}else Go("home");}
   protected override bool ProcessCmdKey(ref Message msg,Keys key){
    if(key==Keys.Escape){if(!busy){if(error!=""){error="";Present();}else Back();}return true;}
    if(key==Keys.PageDown||key==Keys.PageUp){ScrollList(key==Keys.PageUp?-1:1);return true;}
@@ -119,6 +119,7 @@ namespace WGTray {
    else if(page=="routing")RoutingPage();
    else if(page=="conflict")ConflictPage();
    else if(page=="update")UpdatePage();
+   else if(page=="manual")ManualPage();
    if(error!=""){
     ui.Box(10,height-65,340,56,8,ui.Field,Art.Red);
     ui.Text("Action failed · click for details",20,height-63,310,25,14,ui.Light?Color.Firebrick:Art.Red,true);
@@ -135,7 +136,7 @@ namespace WGTray {
       }else MessageBox.Show(this,error,"WG Tray",MessageBoxButtons.OK,MessageBoxIcon.Warning);
      }finally{dialog=false;error="";lastAdminFailure=null;Present();}
     });
-   }else if(progress!=""&&page!="home"){
+   }else if(progress!=""&&page!="home"&&!updating){
     ui.Box(12,height-60,336,50,8,ui.Field,Art.Amber);ui.Text(progress,20,height-60,320,50,15,ui.Fg,true,true);
    }
    using(var pen=new Pen(ui.Line))g.DrawRectangle(pen,0,0,359,height-1);
@@ -163,7 +164,7 @@ namespace WGTray {
    }
    int bottom=219+Math.Min(capacity,Math.Max(1,rows.Count))*66;
    ui.Rule(bottom);ui.Text(rates,18,bottom+1,258,36,13,ui.Muted);
-   ui.Text("v0.5.0",278,bottom+1,65,36,13,ui.Muted,false,true);
+   ui.Text("v0.5.1",278,bottom+1,65,36,13,ui.Muted,false,true);
    ui.Text("Tunnels",18,174,201,40,17,ui.Fg,true);ui.Glyph("plus",318,184,ui.Fg);ui.Target("import",305,172,46,40,Import);ui.Rule(214);
    if(rows.Count==0){Button("Import .conf or WireGuard ZIP",229,Import,true);return;}
    Bar(215,rows.Count,capacity,66);
@@ -191,14 +192,14 @@ namespace WGTray {
    },geoOn);
    ui.Text("Location from ip-api.com over HTTP",21,220,319,30,13,ui.Muted);
    Entry("Hide IP on screen",254,()=>{maskIp=!maskIp;Registry.SetValue(Key,"MaskIP",maskIp?1:0);Invalidate();},maskIp);
-   Entry("Sync WireGuard",307,SyncProfiles);Entry("Import .conf or ZIP",360,Import);Entry("Update WG Tray",413,()=>{Go("update");FillRelease();},null,available==null?"v0.5.0":"New");
+   Entry("Sync WireGuard",307,SyncProfiles);Entry("Import .conf or ZIP",360,Import);Entry("Update WG Tray",413,()=>{Go("update");if(available==null)CheckFeed(true);},null,available==null?"v0.5.1":"New");
    Button("Diagnostics",490,Diagnostics,false,18,142);
    Button("Quit · keep tunnels",490,Quit,false,168,174);
   }
   void Diagnostics(){
    dialog=true;
    try{
-    string info="WG Tray 0.5.0\r\nProfiles · "+rows.Count+"\r\nWireGuard · "+b.NativeActive.Count+" active"+
+    string info="WG Tray 0.5.1\r\nProfiles · "+rows.Count+"\r\nWireGuard · "+b.NativeActive.Count+" active"+
      "\r\nWireSock · "+(!b.WSState.Known?"Unknown":b.WSState.Transition?"Changing":b.WSState.Locked?"Locked":b.WSState.Name==""?"Idle":"Active")+
      "\r\nIP lookup · "+(geoOn?"Enabled":"Off")+"\r\nUpdates · "+feedStatus;
     MessageBox.Show(this,info,"Diagnostics",MessageBoxButtons.OK,MessageBoxIcon.Information);

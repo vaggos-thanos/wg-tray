@@ -1,5 +1,6 @@
 ﻿# WG Tray one-click setup. Run as the ordinary desktop user.
 # Precompiled installer with signed vendor prerequisites.
+param([switch]$TrayUpdate)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $guard=New-Object Threading.Mutex($false,'Local\WGTray.Install')
@@ -23,7 +24,7 @@ $wgPage = 'https://www.wireguard.com/install/'
 $wsPage = 'https://wiresock.net/wiresock-secure-connect/download-wiresock-vpn-client/'
 
 $form = New-Object Windows.Forms.Form
-$form.Text = 'WG Tray Setup 0.5.0'
+$form.Text = 'WG Tray Setup 0.5.1'
 $form.StartPosition = 'CenterScreen'
 $form.ClientSize = New-Object Drawing.Size(632, 536)
 $form.MinimumSize = $form.Size
@@ -57,7 +58,7 @@ $logo.SetBounds(18,12,48,48);$form.Controls.Add($logo)
 $title = New-Label 'WG Tray' 75 17 490 40
 $title.Font = New-Object Drawing.Font('Segoe UI', 20, [System.Drawing.FontStyle]::Bold)
 $title.ForeColor=$green
-$subtitle = New-Label 'Install / update  |  Windows 10 and 11 x64  |  v0.5.0' 22 58 588 26
+$subtitle = New-Label 'Install / update  |  Windows 10 and 11 x64  |  v0.5.1' 22 58 588 26
 $subtitle.ForeColor=$muted
 
 $null = New-Label 'WireGuard for Windows  (required)' 22 101 410 23
@@ -94,8 +95,8 @@ $installedExe=Join-Path $env:ProgramFiles 'WG Tray\WGTray.exe'
 $oldVersion=(Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WGTray' -Name DisplayVersion -ErrorAction SilentlyContinue).DisplayVersion
 if(Test-Path -LiteralPath $installedExe){
  $startup.Checked=((Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name WGTray -ErrorAction SilentlyContinue).WGTray -eq ('"'+$installedExe+'" --login'))
- $install.Text=if($oldVersion -eq '0.5.0'){'Repair WG Tray'}else{'Update WG Tray'}
- $subtitle.Text="Installed $oldVersion   →   0.5.0   ·   Profiles and tunnel services are preserved"
+ $install.Text=if($oldVersion -eq '0.5.1'){'Repair WG Tray'}else{'Update WG Tray'}
+ $subtitle.Text="Installed $oldVersion   →   0.5.1   ·   Profiles and tunnel services are preserved"
 }
 function Write-Log([string]$message) {
  $line = ('[{0}] {1}' -f (Get-Date -Format HH:mm:ss), $message)
@@ -139,7 +140,7 @@ function Check-Dependencies {
  else { Set-State $wsStatus $s $red }
  $normal = !(Test-Administrator)
  $script:canInstall = $supported -and ($w -in @('Valid','Missing')) -and (($s -eq 'Valid') -or ($s -eq 'Missing')) -and $normal
- if($oldVersion -and [version]$oldVersion -gt [version]'0.5.0'){$script:canInstall=$false;Write-Log 'A newer WG Tray is already installed. Downgrade blocked.'}
+ if($oldVersion -and [version]$oldVersion -gt [version]'0.5.1'){$script:canInstall=$false;Write-Log 'A newer WG Tray is already installed. Downgrade blocked.'}
  if ($normal -eq $false) { Write-Log 'Close setup and launch the installer normally, not as administrator.' }
  elseif ($script:canInstall) { Write-Log 'Setup installs missing dependencies and updates incompatible WireSock via WinGet or vendor downloads. By installing, you accept applicable vendor and source agreements.' }
  else { Write-Log 'Install blocked until required checks pass.' }
@@ -176,6 +177,12 @@ function Invoke-SetupProcess([string]$arguments,[bool]$elevated=$false) {
  $process.StartInfo=$info
  try{
   if(!$process.Start()){throw 'Could not start the required process.'}
+  if($elevated -and $TrayUpdate){
+   # Runas returned successfully. The user has approved UAC and the
+   # administrator stage is waiting for the old UI to release its files.
+   $evt=[Threading.EventWaitHandle]::OpenExisting('Local\WGTray.RequestExit')
+   try { $null=$evt.Set() } finally { $evt.Dispose() }
+  }
   # Drain both pipes asynchronously before the wait to prevent a full-pipe deadlock.
   if(!$elevated){
    $stdoutTask=$process.StandardOutput.ReadToEndAsync()
@@ -253,7 +260,7 @@ function Start-VerifiedTray([string]$path){
   $psi=[Diagnostics.ProcessStartInfo]::new()
   $psi.FileName=$path
   $psi.WorkingDirectory=Split-Path -Parent $path
-  $psi.Arguments='--setup-ready '+$token
+  $psi.Arguments=if($TrayUpdate){'--update-ready '+$token}else{'--setup-ready '+$token}
   $psi.UseShellExecute=$false
   $psi.RedirectStandardError=$true
   $psi.CreateNoWindow=$true
@@ -281,11 +288,19 @@ $recheck.Add_Click({ try { Check-Dependencies } catch { Write-Log $_.Exception.M
 $logButton.Add_Click({ if(Test-Path -LiteralPath $script:log) { Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\notepad.exe') -ArgumentList (Quote-Arg $script:log) } })
 $close.Add_Click({ $form.Close() })
 $form.Add_FormClosing({ param($sender,$eventArgs) if($script:busy){$eventArgs.Cancel=$true} })
-$install.Add_Click({
+function Invoke-Installation {
  if($script:busy) { return }
  try {
   Check-Dependencies
-  if(!$script:canInstall){return}
+  if(!$script:canInstall){throw 'Setup requirements are not satisfied.'}
+  if($TrayUpdate){
+   if(!$oldVersion -or [version]$oldVersion -ge [version]'0.5.1' -or !(Test-Path -LiteralPath $installedExe -PathType Leaf)){
+    throw 'The installed WG Tray version changed. Check for updates again.'
+   }
+   $priorHash=(Get-FileHash -LiteralPath $installedExe -Algorithm SHA256).Hash
+   $syncBox.Checked=$false
+   $launch.Checked=$true
+  }
   Set-Working $true
   # Windows PowerShell's own parser validates every operational script before building or elevation.
   foreach($name in @('Setup.ps1','Requirements.ps1','Install.ps1','Manage.ps1','Verify-Dependencies.ps1','Uninstall.ps1')){
@@ -295,12 +310,12 @@ $install.Add_Click({
   }
   Write-Log 'PowerShell syntax checks passed.'
   Test-ProcessExitCodes
-  Run-Stage (Join-Path $PSScriptRoot 'Requirements.ps1') 'Checking and installing prerequisites'
+  if(!$TrayUpdate){Run-Stage (Join-Path $PSScriptRoot 'Requirements.ps1') 'Checking and installing prerequisites'}
   Run-Stage (Join-Path $PSScriptRoot 'Verify-Dependencies.ps1') 'Verifying signed dependencies'
   $candidate=Join-Path $PSScriptRoot 'dist\WGTray.exe'
   $testedHash=(Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash
   Test-TrayRuntime $candidate
-  if(Get-Process -Name WGTray -ErrorAction SilentlyContinue){
+  if(!$TrayUpdate -and (Get-Process -Name WGTray -ErrorAction SilentlyContinue)){
    try{
     $evt=[Threading.EventWaitHandle]::OpenExisting('Local\WGTray.RequestExit')
     $null=$evt.Set();$evt.Dispose()
@@ -316,6 +331,7 @@ $install.Add_Click({
   $hashes=@($sourceFiles | ForEach-Object { (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $_) -Algorithm SHA256).Hash })
   if($hashes[0] -ne $testedHash){throw 'Application changed after the runtime check.'}
   $args = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ' + (Quote-Arg (Join-Path $PSScriptRoot 'Install.ps1')) + ' -Interactive -ExpectedHashes ' + (Quote-Arg ($hashes -join ','))
+  if($TrayUpdate){$args+=" -WaitForTray"}
   $map=$null
   try{
    if($syncBox.Checked){
@@ -342,7 +358,9 @@ $install.Add_Click({
   $exe=Join-Path $env:ProgramFiles 'WG Tray\WGTray.exe'
   if(!(Test-Path -LiteralPath $exe -PathType Leaf) -or ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $hashes[0])){throw 'Installed application verification failed.'}
   $runKey='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-  if($startup.Checked){
+  if($TrayUpdate){
+   Write-Log "Preserving sign-in settings."
+  }elseif($startup.Checked){
    if(!(Test-Path -LiteralPath $runKey)){New-Item -Path $runKey | Out-Null}
    Set-ItemProperty -LiteralPath $runKey -Name 'WGTray' -Value ('"'+$exe+'" --login')
    Write-Log 'Tray sign-in startup enabled for your user.'
@@ -359,7 +377,7 @@ $install.Add_Click({
    $complete='WG Tray is installed and running in the notification area.'
   }
   Write-Log 'Installation completed. Existing profiles and VPN services were left untouched.'
-  [System.Windows.Forms.MessageBox]::Show($form,$complete,'Setup complete','OK','Information') | Out-Null
+  if(!$TrayUpdate){[System.Windows.Forms.MessageBox]::Show($form,$complete,'Setup complete','OK','Information') | Out-Null}
   $script:canInstall=$false
   $install.Text='Installed'
   $script:exitCode=0
@@ -367,11 +385,23 @@ $install.Add_Click({
  }catch{
   $script:exitCode=1
   Write-Log ('ERROR: '+$_.Exception.Message)
-  [System.Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'Setup did not finish','OK','Error') | Out-Null
+  if($TrayUpdate){
+   if($priorHash -and !(Get-Process -Name WGTray -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath $installedExe -PathType Leaf)){
+    if((Get-FileHash -LiteralPath $installedExe -Algorithm SHA256).Hash -eq $priorHash){Start-Process -FilePath $installedExe}
+   }
+   if($_.Exception -is [ComponentModel.Win32Exception] -and $_.Exception.NativeErrorCode -eq 1223){$script:exitCode=2}
+  }else{
+   [System.Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'Setup did not finish','OK','Error') | Out-Null
+  }
  }finally{ Set-Working $false }
-})
-$form.Add_Shown({try{Check-Dependencies}catch{Write-Log $_.Exception.Message}})
-[void]$form.ShowDialog()
+}
+if($TrayUpdate){
+ Invoke-Installation
+}else{
+ $install.Add_Click({Invoke-Installation})
+ $form.Add_Shown({try{Check-Dependencies}catch{Write-Log $_.Exception.Message}})
+ [void]$form.ShowDialog()
+}
 $form.Dispose()
 $guard.ReleaseMutex();$guard.Dispose()
 exit $script:exitCode

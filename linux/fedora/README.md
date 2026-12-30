@@ -1,9 +1,15 @@
-# WG Tray 0.5.0 · Linux
+# WG Tray 0.5.1 · Linux
 
 Native low-resource WireGuard frontend. Fedora KDE Plasma 6 and Linux Mint 22.x amd64 share the same routing and IP-detection implementation. Existing profiles remain in /etc/wireguard, with root-only permissions.
 
 ## Install / upgrade
 Extract the appropriate archive and run `./install.sh` as your ordinary desktop user. The installer builds, runs core tests, creates a local RPM/DEB and installs it. No tunnel operations or config edits during package installation; existing Polkit configuration is retained. Reload the Plasma widget or quit/relaunch the Mint tray. Save work before restarting Plasma. Back up /etc/wireguard securely before testing changes.
+
+## 0.5.1 · In-app upgrades
+
+Upgrade to this release using the older Download action and install the package once. For future releases, open **Settings → Updates → Download & install**. Approve the system prompt. The helper validates the signed metadata and exact package bytes again before using apt on Mint or dnf on Fedora 44. If verification or installation fails, check the installed version and package manager before retrying.
+
+Use **Restart WG Tray** on Mint or **Reload Plasma** on Fedora when ready. Reloading Plasma briefly removes the desktop panel. **Later** keeps the old process running until you reload or sign out. Custom channels continue to download source only.
 
 ## 0.5.0
 
@@ -13,7 +19,7 @@ The compact popup shows the installed version, switches and aggregate rates. Sel
 
 **Reconnect** briefly stops an active managed tunnel. Traffic could leave via the regular network during the gap. A changed revision or conflicting route can leave the tunnel off. Inspect the result before resuming sensitive traffic.
 
-Use **Settings → Check for updates** and **Download** on 0.4.5 or later. Install the verified package with your package manager and reload the desktop widget or tray. The footer should show v0.5.0.
+Use **Settings → Check for updates** and **Download** on 0.4.5 or 0.5.0. Install the verified package with your package manager and reload the desktop widget or tray. Check the version in the footer.
 
 ## 0.4.4 changes
 

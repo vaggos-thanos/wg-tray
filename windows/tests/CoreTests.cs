@@ -21,7 +21,16 @@ class CoreTests{
     return System.Text.Encoding.UTF8.GetBytes(js.Serialize(new Feed.Envelope{payload=Convert.ToBase64String(data),signature=Convert.ToBase64String(rsa.SignData(data,"SHA256"))}));
    };
    var envelope=signed();
-   Check(Feed.Parse(envelope,k,1100).Version=="0.5.0");
+   var expected=Feed.Parse(envelope,k,1100);
+   var fresh=Feed.Parse(envelope,k,1100);
+   Check(expected.Version=="0.5.0");
+   Check(Feed.SameUpdate(expected,fresh,"0.4.5.0",1100));
+   Check(!Feed.SameUpdate(expected,fresh,"0.5.0.0",1100));
+   Check(!Feed.SameUpdate(expected,fresh,"0.4.5.0",2000));
+   fresh.Digest=new string('b',64);
+   Check(!Feed.SameUpdate(expected,fresh,"0.4.5.0",1100));
+   fresh.Digest=expected.Digest;fresh.Url+=".other";
+   Check(!Feed.SameUpdate(expected,fresh,"0.4.5.0",1100));
    Reject(()=>Feed.Parse(envelope,k,2000));
    Reject(()=>Feed.Parse(envelope,k,100));
    envelope[40]^=1; Reject(()=>Feed.Parse(envelope,k,1100));

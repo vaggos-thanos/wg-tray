@@ -98,7 +98,7 @@ int main(int argc,char **argv) {
     if(runtime.isEmpty()) return 1;
     const QString endpoint=runtime+"/wg-tray-mint.socket";
     QLockFile lock(runtime+"/wg-tray-mint.lock"); lock.setStaleLockTime(0);
-    if(!lock.tryLock(0)) {
+    if(!lock.tryLock(app.arguments().contains("--after-update")?5000:0)) {
         QLocalSocket client; client.connectToServer(endpoint); if(client.waitForConnected(500)){client.write("open");client.waitForBytesWritten(500);} return 0;
     }
     QLocalServer server; server.setSocketOptions(QLocalServer::UserAccessOption); QLocalServer::removeServer(endpoint); server.listen(endpoint);
@@ -119,6 +119,6 @@ int main(int argc,char **argv) {
     tray.setContextMenu(&menu); tray.show();
     QObject::connect(&tray,&QSystemTrayIcon::activated,&app,[&](QSystemTrayIcon::ActivationReason reason){if(reason==QSystemTrayIcon::Trigger){if(panel && panel->isVisible() && !backend.busy())panel->hide();else open();}});
     QObject::connect(&server,&QLocalServer::newConnection,&app,[&]{while(auto *s=server.nextPendingConnection()){s->deleteLater();open();}});
-    if(!QSystemTrayIcon::isSystemTrayAvailable() || app.arguments().contains("--show")) QTimer::singleShot(0,&app,[&]{open();});
+    if(!QSystemTrayIcon::isSystemTrayAvailable() || app.arguments().contains("--show") || app.arguments().contains("--after-update")) QTimer::singleShot(0,&app,[&]{open();});
     return app.exec();
 }

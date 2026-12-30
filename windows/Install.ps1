@@ -1,6 +1,6 @@
 ﻿# Administrator stage. Triggered by Setup.ps1 after a non-elevated build.
 # No driver/service operations; no changes to user profiles or HKCU.
-param([switch]$Interactive,[string]$ExpectedHashes='',[string]$DiscoveryToken='')
+param([switch]$Interactive,[switch]$WaitForTray,[string]$ExpectedHashes='',[string]$DiscoveryToken='')
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $target=Join-Path $env:ProgramFiles 'WG Tray'
@@ -60,7 +60,7 @@ function Write-Arp {
  if(!(Test-Path -LiteralPath $arp)){New-Item -Path $arp -Force | Out-Null}
  $exe=Join-Path $target 'WGTray.exe'; $uninstaller=Join-Path $target 'Uninstall.ps1'
  $powerShell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
- $values=@{DisplayName='WG Tray';DisplayVersion='0.5.0';Publisher='WG Tray contributors';InstallLocation=$target;DisplayIcon=$exe;UninstallString=('"'+$powerShell+'" -NoLogo -NoProfile -STA -ExecutionPolicy RemoteSigned -File "'+$uninstaller+'"')}
+ $values=@{DisplayName='WG Tray';DisplayVersion='0.5.1';Publisher='WG Tray contributors';InstallLocation=$target;DisplayIcon=$exe;UninstallString=('"'+$powerShell+'" -NoLogo -NoProfile -STA -ExecutionPolicy RemoteSigned -File "'+$uninstaller+'"')}
  foreach($key in $values.Keys){New-ItemProperty -LiteralPath $arp -Name $key -Value $values[$key] -PropertyType String -Force | Out-Null}
  foreach($key in @('NoModify','NoRepair')){New-ItemProperty -LiteralPath $arp -Name $key -Value 1 -PropertyType DWord -Force | Out-Null}
 }
@@ -80,6 +80,12 @@ try {
  if(!$ExpectedHashes){throw 'Use WG Tray Setup to verify the payload before elevation.'}
  $expected=$ExpectedHashes.Split(',')
  if($expected.Count -ne $sources.Count -or @($expected | Where-Object {$_ -notmatch '^[A-Fa-f0-9]{64}$'}).Count -ne 0){throw 'Invalid installer hash manifest.'}
+ if($WaitForTray){
+  for($i=0;$i -lt 100;$i++){
+   if(!(Get-Process -Name WGTray -ErrorAction SilentlyContinue)){break}
+   Start-Sleep -Milliseconds 100
+  }
+ }
  if(Get-Process -Name WGTray -ErrorAction SilentlyContinue){throw 'Quit WG Tray from its tray menu before updating.'}
  for($i=0;$i -lt $sources.Count;$i++){
   $source=Join-Path $PSScriptRoot $sources[$i]
@@ -103,7 +109,7 @@ try {
  if($arpExisted -and ((Get-ItemProperty -LiteralPath $arp).InstallLocation -ne $target)){throw 'WG Tray uninstall key already belongs to another installation.'}
  if($arpExisted){
   $oldDisplay=(Get-ItemProperty -LiteralPath $arp).DisplayVersion
-  if($oldDisplay -and [version]$oldDisplay -gt [version]'0.5.0'){throw 'Downgrade blocked.'}
+  if($oldDisplay -and [version]$oldDisplay -gt [version]'0.5.1'){throw 'Downgrade blocked.'}
  }
  # Stage and verify copied bytes in an administrator-protected directory.
  $stage=Join-Path $target ('.setup-'+[Guid]::NewGuid().ToString('N'))

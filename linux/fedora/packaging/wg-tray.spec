@@ -1,5 +1,5 @@
 Name:           wg-tray
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Independent native Plasma frontend for wg-quick
 License:        MIT
@@ -9,6 +9,8 @@ BuildRequires:  gcc-c++
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qtdeclarative-devel
 Requires:       plasma-workspace
+Requires:       /usr/bin/dnf
+Requires:       /usr/bin/rpm
 Requires:       qt6-qtdeclarative
 Requires:       qt6-qtsvg
 Requires:       wireguard-tools
@@ -51,6 +53,8 @@ fi
 %{_datadir}/polkit-1/actions/dev.vaggos.wgtray.policy
 %{_datadir}/icons/hicolor/scalable/apps/dev.vaggos.wgtray.svg
 %changelog
+* Wed Dec 30 2026 WG Tray contributors - 0.5.1-1
+- Install signed feed updates from the tray.
 * Wed Dec 30 2026 WG Tray contributors - 0.5.0-1
 - New compact panel, per-tunnel traffic and routing controls.
 * Wed Dec 30 2026 WG Tray contributors - 0.4.5-1

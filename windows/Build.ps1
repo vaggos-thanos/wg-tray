@@ -17,6 +17,7 @@ Write-Host 'Build OK: dist\WGTray.exe'
 & (Join-Path $PSScriptRoot 'tests\Requirements.Tests.ps1')
 & (Join-Path $PSScriptRoot 'tests\Discovery.Tests.ps1')
 & (Join-Path $PSScriptRoot 'tests\Enrollment.Tests.ps1')
+& (Join-Path $PSScriptRoot 'tests\Update.Tests.ps1')
 if(Get-Command makensis.exe -ErrorAction SilentlyContinue){
  & makensis.exe Setup.nsi
  if($LASTEXITCODE){throw 'NSIS packaging failed'}

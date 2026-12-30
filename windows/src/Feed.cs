@@ -40,6 +40,10 @@ namespace WGTray {
    Require(item.name==name&&item.url=="https://github.com/vaggos-thanos/wg-tray/releases/download/v"+m.version+"/"+name&&Logic.ValidDigest(item.sha256));
    return new Feed {Version=m.version,Url=item.url,Digest=item.sha256,Expires=m.expires};
   }
+  public static bool SameUpdate(Feed expected,Feed fresh,string current,long now){
+   return expected!=null&&fresh!=null&&fresh.Expires>now&&expected.Version==fresh.Version&&
+    expected.Url==fresh.Url&&expected.Digest==fresh.Digest&&Logic.IsNewer(fresh.Version+".0",current);
+  }
   public static async Task<Feed> Check(){
    var raw=await Get(new Uri("https://updates.vaggos.dev/stable.json"),false,65536);
    return Parse(raw,new RSAParameters {Modulus=Convert.FromBase64String(Modulus),Exponent=new byte[]{1,0,1}},Now);
@@ -47,7 +51,7 @@ namespace WGTray {
   public static async Task<byte[]> Get(Uri uri,bool release,int limit){
    using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
      MaxResponseContentBufferSize=limit,Timeout=TimeSpan.FromSeconds(release?90:15)}){
-    client.DefaultRequestHeaders.UserAgent.ParseAdd("WG-Tray/0.5.0 (+https://wgtray.vaggos.dev/)");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("WG-Tray/0.5.1 (+https://wgtray.vaggos.dev/)");
     for(int hop=0;hop<=3;hop++){
      Require(uri.Scheme=="https"&&uri.UserInfo=="");
      using(var r=await client.GetAsync(uri)){

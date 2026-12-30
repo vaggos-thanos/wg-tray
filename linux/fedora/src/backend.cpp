@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include "backend.h"
 #include "appstate.h"
 #include "desktopapps.h"
@@ -38,9 +39,9 @@ void Backend::setRefreshSeconds(int n){n=qBound(2,n,30);if(n==m_seconds)return;m
 void Backend::setError(const QString& x){if(x==m_error)return;m_error=x;emit errorChanged();}void Backend::setNotice(const QString& x){if(x==m_notice)return;m_notice=x;emit noticeChanged();}void Backend::clearMessage(){setError({});setNotice({});}
 void Backend::queueRefresh(){if(m_busy){m_pending=true;return;}m_debounce.start();}
 void Backend::networkEvent(){bool relevant=false,route=false;alignas(nlmsghdr) char buf[32768];for(;;){ssize_t n=recv(m_fd,buf,sizeof buf,MSG_DONTWAIT);if(n<=0){if(n<0&&errno==ENOBUFS)relevant=true;break;}int len=int(n);for(nlmsghdr* h=reinterpret_cast<nlmsghdr*>(buf);NLMSG_OK(h,len);h=NLMSG_NEXT(h,len)){if(h->nlmsg_type==RTM_NEWROUTE||h->nlmsg_type==RTM_DELROUTE||h->nlmsg_type==RTM_NEWADDR||h->nlmsg_type==RTM_DELADDR){route=true;continue;}if(h->nlmsg_type!=RTM_NEWLINK&&h->nlmsg_type!=RTM_DELLINK)continue;if(h->nlmsg_len<NLMSG_LENGTH(sizeof(ifinfomsg)))continue;auto* info=reinterpret_cast<ifinfomsg*>(NLMSG_DATA(h));int alen=IFLA_PAYLOAD(h);QString name;bool wireguard=false;for(rtattr* a=IFLA_RTA(info);RTA_OK(a,alen);a=RTA_NEXT(a,alen)){if(a->rta_type==IFLA_IFNAME&&RTA_PAYLOAD(a)>0)name=QString::fromUtf8(static_cast<const char*>(RTA_DATA(a)),int(strnlen(static_cast<const char*>(RTA_DATA(a)),RTA_PAYLOAD(a))));if(a->rta_type==IFLA_LINKINFO){int ilen=RTA_PAYLOAD(a);for(rtattr* ia=static_cast<rtattr*>(RTA_DATA(a));RTA_OK(ia,ilen);ia=RTA_NEXT(ia,ilen))if(ia->rta_type==IFLA_INFO_KIND&&RTA_PAYLOAD(ia)>=9&&memcmp(RTA_DATA(ia),"wireguard",9)==0)wireguard=true;}}if(wireguard)relevant=true;for(const auto& v:m_profiles)if(v.toMap().value("name").toString()==name){relevant=true;break;}}}if(route&&m_clock.elapsed()>=m_ignoreRouteUntil)m_geo.routeChanged();if(relevant)queueRefresh();}
-void Backend::refresh(){if(m_busy)return;launch({"inspect"},{},"inspect");}
+void Backend::refresh(){if(busy())return;launch({"inspect"},{},"inspect");}
 void Backend::launch(const QStringList& a,const QByteArray& data,const QString& op,const QString& name,const QString& path){if(m_busy)return;if(op=="up"||op=="down"){m_geoAwaitInspect=true;m_geo.suspend();}m_op=op;m_name=name;m_path=path;m_input=data;m_busy=true;emit busyChanged();QStringList args{"--disable-internal-agent",Helper};args+=a;m_proc.setArguments(args);m_proc.start();}
-void Backend::manage(const QString& op,const QString& n,const QStringList& extra,const QByteArray& data,const QString& path){if(m_busy)return;if(!valid(n)){setError(tr("Interface name must be 1–15 supported characters."));return;}clearMessage();QStringList a{(op=="up"||op=="down")?QStringLiteral("toggle"):QStringLiteral("manage"),op=="export"?QStringLiteral("read"):op,n};a+=extra;launch(a,data,op,n,path);}
+void Backend::manage(const QString& op,const QString& n,const QStringList& extra,const QByteArray& data,const QString& path){if(busy())return;if(!valid(n)){setError(tr("Interface name must be 1–15 supported characters."));return;}clearMessage();QStringList a{(op=="up"||op=="down")?QStringLiteral("toggle"):QStringLiteral("manage"),op=="export"?QStringLiteral("read"):op,n};a+=extra;launch(a,data,op,n,path);}
 QString Backend::appearance()const{
  return QSettings("WG Tray","WG Tray").value("ui/theme","Dark").toString();
 }
@@ -83,7 +84,7 @@ void Backend::reconnect(const QString& name){
  if(!m_busy)m_reconnect.clear();
 }
 void Backend::toggle(const QString& n,bool on){
- if(m_busy)return;
+ if(busy())return;
  auto p=findProfile(n);const auto mode=p.value("routingMode").toString();
  if(on&&(mode=="apps-include"||mode=="apps-bypass")){if(p.value("routingUid").toString()!=QString::number(getuid())){setError(tr("Application-routing profile belongs to another user. Restore and save routing again."));return;}if(!m_ready||!p.value("managed").toBool()||p.value("blocked").toBool())return;prepareScope(n);return;}
  manage(on?"up":"down",n);
@@ -229,22 +230,49 @@ void Backend::setAutoUpdates(bool enabled){
  emit updateChanged();
 }
 void Backend::checkUpdates(bool download){
- if(m_checkingUpdates || (download && m_nextVersion.isEmpty()))return;
+ if(m_checkingUpdates||m_updateStage=="installed"||(download&&(m_nextVersion.isEmpty()||m_busy)))return;
  if(!download)QSettings("WG Tray","WG Tray").setValue("updates/last",QDateTime::currentSecsSinceEpoch());
  auto *job=new QProcess(this);
  auto *timeout=new QTimer(job);
  QStringList args;
- if(download)args<<QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)<<m_nextVersion;
+ if(download){
+  if(m_customChannel)args<<QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)<<m_nextVersion;
+  else args<<"--install"<<m_nextVersion;
+ }
  m_checkingUpdates=true;
- m_updateMessage=download?tr("Downloading and verifying…"):tr("Checking release signature…");
+ m_installing=download;
+ m_updateStage=download?"download":"checking";
+ m_updateMessage=download?tr("Fetching the signed release…"):tr("Checking release signature…");
  emit updateChanged();
- auto finishJob=[this,job,timeout](bool ok){
-  timeout->stop();
-  auto result=ok?QJsonDocument::fromJson(job->readAllStandardOutput()).object():QJsonObject();
-  m_updateMessage=result["message"].toString(tr("Update check could not complete."));
-  m_nextVersion=result["version"].toString();
-  m_checkingUpdates=false;job->deleteLater();emit updateChanged();
+ if(download)emit busyChanged();
+ auto consume=[this,job,timeout](){
+  while(job->canReadLine()){
+   const auto result=QJsonDocument::fromJson(job->readLine()).object();
+   const auto stage=result.value("stage").toString();
+   if(stage=="approval"||stage=="installing"){
+    // Never kill a package transaction while waiting for approval or installation.
+    timeout->stop();
+    m_updateStage=stage;
+    m_updateMessage=stage=="approval"?tr("Approve the system prompt."):tr("Installing package…");
+   }else if(stage=="download"||stage=="verify"){
+    m_updateStage=stage;
+    m_updateMessage=stage=="download"?tr("Downloading package…"):tr("Checking SHA-256…");
+   }else if(result.contains("message"))job->setProperty("result",result);
+   emit updateChanged();
+  }
  };
+ auto finishJob=[this,job,timeout,consume,download](bool ok){
+  timeout->stop();consume();
+  auto result=ok?job->property("result").toJsonObject():QJsonObject();
+  m_updateMessage=result["message"].toString(tr("Update could not complete. Check the installed version."));
+  m_updateStage=result["stage"].toString(result.isEmpty()?"error":"saved");
+  m_nextVersion=result["version"].toString();
+  m_customChannel=result["custom"].toBool();
+  m_checkingUpdates=false;m_installing=false;
+  job->deleteLater();emit updateChanged();
+  if(download){emit busyChanged();queueRefresh();}
+ };
+ connect(job,&QProcess::readyReadStandardOutput,this,consume);
  connect(job,&QProcess::finished,this,[finishJob](int code,QProcess::ExitStatus status){
    finishJob(code==0&&status==QProcess::NormalExit);
  });
@@ -253,6 +281,21 @@ void Backend::checkUpdates(bool download){
  });
  timeout->setSingleShot(true);
  connect(timeout,&QTimer::timeout,job,&QProcess::kill);
- timeout->start(45000);
+ timeout->start(60000);
  job->start("/usr/libexec/wg-tray-update-check",args);
+}
+void Backend::restartUpdated(){
+ if(m_updateStage!="installed"||busy())return;
+ auto *restart=new QProcess(this);
+ auto failed=[this,restart](){
+  restart->deleteLater();
+  m_updateMessage=tr("Could not reload Plasma. Sign out and back in to finish.");emit updateChanged();
+ };
+ connect(restart,&QProcess::errorOccurred,this,[failed](QProcess::ProcessError e){
+  if(e==QProcess::FailedToStart)failed();
+ });
+ connect(restart,&QProcess::finished,this,[restart,failed](int code,QProcess::ExitStatus status){
+  if(code!=0||status!=QProcess::NormalExit)failed();else restart->deleteLater();
+ });
+ restart->start("/usr/bin/systemctl",{"--user","--no-block","restart","plasma-plasmashell.service"});
 }
