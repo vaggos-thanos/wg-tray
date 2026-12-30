@@ -2,13 +2,19 @@
 
 A native desktop tray for switching WireGuard tunnels and choosing which applications or networks use them. WG Tray works with existing profiles on Windows, Fedora KDE and Linux Mint.
 
-**0.4.4 · Preview** — This repository contains the source and build scripts. Verify routing on your machine before relying on it for sensitive traffic.
+**0.4.5 · Preview** — This repository contains the source and build scripts. Verify routing on your machine before relying on it for sensitive traffic.
 
 | Platform | Desktop | Backend | Build and installation |
 | --- | --- | --- | --- |
 | Windows 10 and 11 x64 | WinForms on .NET Framework 4.8 | WireGuard for Windows, WireSock for app routing | [Windows guide](windows/README.md) |
 | Fedora x86_64 | KDE Plasma 6 widget | wg-quick, systemd and nftables | [Fedora guide](linux/fedora/README.md) |
 | Linux Mint 22.x amd64 | Qt 6 tray | wg-quick, systemd and nftables | [Mint guide](linux/mint/README.md) |
+
+## Downloads
+
+[Website](https://wgtray.vaggos.dev) · [GitHub Releases](https://github.com/vaggos-thanos/wg-tray/releases/latest) · [Verification](release/README.md)
+
+Choose the x64 Windows setup, the Fedora 44 KDE RPM or the Linux Mint 22.x DEB. Users on 0.4.4 and earlier should install 0.4.5 manually once.
 
 ## Get started from source
 
@@ -19,7 +25,7 @@ Clone this repository and run the relevant commands from its root. Review the bu
 ~~~powershell
 cd windows
 .\Build.ps1
-.\dist\WG-Tray-0.4.4-Setup-x64.exe
+.\dist\WG-Tray-0.4.5-Setup-x64.exe
 ~~~
 
 **Fedora KDE or Linux Mint** — Choose the appropriate directory and run the installer as your desktop user. The installer builds and tests a local RPM or DEB. It keeps existing profiles in /etc/wireguard.
@@ -41,7 +47,7 @@ Public IP lookup sends requests to ip-api.com over plain HTTP. Turn it off in Se
 
 Treat configurations as secrets. Only import trusted profiles. Linux wg-quick hooks can execute privileged commands. See [security guidance](SECURITY.md) before sharing diagnostics.
 
-The [release kit](release/README.md) provides tools for an optional signed Linux update feed. No production endpoint or signing key is bundled. Windows uses a manual installer and SHA-256 verification. Local installer builds are unsigned unless you sign them yourself.
+Opening the tray checks https://updates.vaggos.dev/stable.json at most once a day. Disable daily checks in Settings. Clients verify the signed manifest and download digest. Installation requires user action. The EXE, RPM and DEB do not carry separate publisher signatures.
 
 ## Development
 

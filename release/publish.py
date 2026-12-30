@@ -35,7 +35,7 @@ def sign(version,hashes):
     with urlopen(request,timeout=20) as r:
         token=json.load(r)['value']
     print('::add-mask::'+token,flush=True)
-    request=Request(SIGN,data=body,headers={'Content-Type':'application/json','Authorization':'Bearer '+token})
+    request=Request(SIGN,data=body,headers={'Content-Type':'application/json','User-Agent':'WG-Tray-Release/1.0 (+https://github.com/vaggos-thanos/wg-tray)','Authorization':'Bearer '+token})
     with urlopen(request,timeout=30) as r:
         envelope=json.loads(r.read(65536))
     verify(envelope,version,hashes)

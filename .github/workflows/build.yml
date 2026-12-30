@@ -93,3 +93,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 release/publish.py
+  verify-live:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 release/check-live.py
