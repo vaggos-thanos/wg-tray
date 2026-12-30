@@ -29,7 +29,7 @@ def check():
             print(item['name'],item['sha256'])
         for target in ['mint','fedora']:
             checker=runpy.run_path('linux/'+target+'/tools/wg-tray-update-check')['check']
-            checker.__globals__['CURRENT']='0.5.2'
+            checker.__globals__['CURRENT']='0.5.3'
             checker.__globals__['Path']=lambda p:Path('release/public-key.pub') if str(p)=='/usr/share/wg-tray/release-public.pem' else Path(p)
             root=Path(d)/target
             result=checker(root,target,(root,version))

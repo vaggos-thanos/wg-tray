@@ -125,4 +125,26 @@ inline string transform(const string&source,const string&mode,const string&rules
  if(result.size()>MaxConfig)throw std::runtime_error("Generated configuration too large");
  return result;
 }
+// The editor only sees the source profile. Routing metadata always comes from
+// the revision on disk, never from text supplied by the desktop.
+inline string applyEdit(const string& stored,const string& draft,const string& name){
+ const auto info=decode(stored);
+ for(const auto& line:lines(draft))
+  if(starts(trim(line),"# WGTRAY-"))throw std::runtime_error("Reserved WG Tray metadata. Paste only the original WireGuard configuration.");
+ if(!info.managed)return draft;
+ unsigned uid=0;
+ if(appMode(info.mode)){
+  const auto end=info.uid.data()+info.uid.size();
+  auto read=std::from_chars(info.uid.data(),end,uid);
+  if(read.ec!=std::errc{}||read.ptr!=end||!uid)throw std::runtime_error("Invalid application routing owner");
+ }
+ if(info.slot>=0&&unsigned(info.slot)!=networkSlot(name))
+  throw std::runtime_error("Routing slot mismatch. Re-save routing before editing.");
+ // Leave legacy network slots unchanged until explicitly migrated in Routing.
+ auto result=transform(draft,info.mode,info.rules,uid,info.slot<0?string{}:name);
+ auto saved=decode(result);
+ if(saved.mode!=info.mode||saved.slot!=info.slot||saved.uid!=info.uid||saved.rules!=info.rules)
+  throw std::runtime_error("Routing changed unexpectedly. Configuration not saved.");
+ return result;
+}
 }

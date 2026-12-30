@@ -1,6 +1,6 @@
-# WG Tray 0.5.3 · Windows x64
+# WG Tray 0.5.4 · Windows x64
 
-Run WG-Tray-0.5.3-Setup-x64.exe normally on Windows 10/11 x64. No extraction, SDK, NSIS installation or compiler is required for end users. This is a precompiled, unsigned test release. Verify the SHA-256 against the release you trust. Do not disable SmartScreen, UAC, driver signing or managed execution policies. Windows PowerShell 5.1 and permission to run local scripts are required. The installer uses a 32-bit NSIS bootstrap to launch the native 64-bit wizard.
+Run WG-Tray-0.5.4-Setup-x64.exe normally on Windows 10/11 x64. No extraction, SDK, NSIS installation or compiler is required for end users. This is a precompiled, unsigned test release. Verify the SHA-256 against the release you trust. Do not disable SmartScreen, UAC, driver signing or managed execution policies. Windows PowerShell 5.1 and permission to run local scripts are required. The installer uses a 32-bit NSIS bootstrap to launch the native 64-bit wizard.
 
 ## 0.5.2 · In-app upgrades
 

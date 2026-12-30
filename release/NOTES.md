@@ -1,8 +1,10 @@
-WG Tray 0.5.3 fixes split-tunnel activation on Fedora 44 with SELinux enforcing. From 0.5.2 click **Update**, approve the package and choose **Reload Plasma** when convenient. Retry the tunnel before starting your selected apps.
+WG Tray 0.5.4 · Edit config from tunnel details
 
-- Fedora moves routing locks, state and nftables transactions into /run/wg-tray. The RPM installs a scoped SELinux module and a root-only tmpfiles directory. SELinux stays enabled. No profile migration or automatic tunnel restart.
-- Fedora and Mint identify common activation failures with fixed messages. Raw logs and keys stay out of the popup.
-- Windows keeps the 0.5.2 behavior on the shared release channel.
+On Fedora KDE and Linux Mint open a tunnel and select **Edit config**. The editor loads the original WireGuard profile, including private keys. Generated routing blocks stay out of the editor. App selections and split routing are preserved on save. **Export** still writes the complete configuration.
+
+You can start editing while connected. Use **Disconnect** in the editor when ready, review the draft, confirm that you trust the configuration and select **Save**. Reconnect manually. Traffic may use the regular network while disconnected. A changed file revision or incompatible routing stops the save. With SaveConfig enabled, disconnecting can itself change the revision. Reopen the profile in that case.
+
+From 0.5.2 or 0.5.3 click **Update** and approve installation. On KDE choose **Reload Plasma** when ready. Windows receives a version bump on the shared update channel.
 
 - **Windows 10/11 x64** · Run the EXE. The installer has no Authenticode signature. Keep SmartScreen and UAC enabled.
 - **Fedora 44 KDE x86_64** · Install the RPM with dnf and reload Plasma.

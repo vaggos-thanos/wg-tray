@@ -1,5 +1,5 @@
 Name:           wg-tray
-Version:        0.5.3
+Version:        0.5.4
 Release:        1%{?dist}
 Summary:        Independent native Plasma frontend for wg-quick
 License:        MIT
@@ -70,6 +70,8 @@ fi
 %{_datadir}/polkit-1/actions/dev.vaggos.wgtray.policy
 %{_datadir}/icons/hicolor/scalable/apps/dev.vaggos.wgtray.svg
 %changelog
+* Thu Dec 31 2026 WG Tray contributors - 0.5.4-1
+- Edit base profiles directly from the tunnel and preserve routing.
 * Thu Dec 31 2026 WG Tray contributors - 0.5.3-1
 - Isolate split routing runtime files and label them for SELinux.
 * Thu Dec 31 2026 WG Tray contributors - 0.5.2-1

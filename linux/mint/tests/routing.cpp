@@ -80,6 +80,20 @@ int main(){
  check(transform(v2,"original","",0)==base&&transform(v2b,"original","",0)==base,"v2 exact restoration");
  check(decode(config).slot==-1&&decode(app).slot==-1,"legacy configuration still decodes");
  rejects([]{decode("# WGTRAY-ROUTING networks-include\n# WGTRAY-NET-SLOT 9999\n");},"reject invalid slot");
+ const auto draft=base+"Endpoint = vpn.example.org:51820\n";
+ check(applyEdit(base,draft,"demo")==draft,"plain edit");
+ for(const auto &profile:{app,appBypass,config,bypass,v2,v2b}){
+  const auto before=decode(profile);
+  const auto name=profile==v2?"wgOffice":profile==v2b?"wgHome":"demo";
+  const auto edited=applyEdit(profile,draft,name);
+  const auto after=decode(edited);
+  check(after.base==draft&&after.uid==before.uid&&after.rules==before.rules&&after.mode==before.mode&&after.slot==before.slot,"edit keeps routing and original source");
+  check(applyEdit(edited,draft,name)==edited,"no duplicate generated hooks");
+ }
+ rejects([&]{applyEdit(app,app,"demo");},"no injected managed markers");
+ rejects([&]{applyEdit(app,draft+"[Peer]\nAllowedIPs = 192.0.2.0/24\n","demo");},"incompatible app config");
+ rejects([&]{applyEdit(config,limited,"demo");},"no incompatible include range");
+ rejects([&]{applyEdit(v2,draft,"wrong");},"wrong slot rejected");
  // Exhaustive for a /24 with all 256 individual addresses.
  auto out=subtractAll(list("10.0.0.0/24"),list("10.0.0.16/28,10.0.0.128/26,10.0.0.250"));
  for(int k=0;k<256;++k){auto host=parse("10.0.0."+std::to_string(k));bool in=covered({host},out);bool expected=!(k>=16&&k<32)&&!(k>=128&&k<192)&&k!=250;check(in==expected,"exhaustive exclusion");}

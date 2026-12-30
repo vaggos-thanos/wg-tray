@@ -8,7 +8,7 @@ namespace WGTray {
  public partial class Tray {
   Feed available;
   bool checkingFeed;
-  string feedStatus="v0.5.3 installed";
+  string feedStatus="v0.5.4 installed";
   readonly Timer feedTimer=new Timer{Interval=15*60*1000};
   bool AutomaticChecks {get{return Convert.ToString(Registry.GetValue(Key,"DailyUpdates",1))!="0";}}
   async void CheckFeed(bool manual){
@@ -19,8 +19,8 @@ namespace WGTray {
     checkingFeed=true;feedStatus="Checking signature…";Invalidate();
     var result=await Feed.Check();
     if(quitting||IsDisposed)return;
-    available=Logic.IsNewer(result.Version+".0","0.5.3.0")?result:null;
-    feedStatus=available==null?"v0.5.3 is current":"v"+available.Version+" available";
+    available=Logic.IsNewer(result.Version+".0","0.5.4.0")?result:null;
+    feedStatus=available==null?"v0.5.4 is current":"v"+available.Version+" available";
 
     if(!manual&&available!=null&&(prior==null||prior.Version!=available.Version))
      tray.ShowBalloonTip(5000,"WG Tray update",feedStatus+" · Open WG Tray to update.",ToolTipIcon.Info);
@@ -49,7 +49,7 @@ namespace WGTray {
    Art.Mark(ui.G,ui.Accent,308,18,34);
    string title=justUpdated?"Update installed":updating?"Installing update":checkingFeed?"Checking…":
     available!=null?"Update available":feedStatus.StartsWith("Check failed")?"Check failed":"WG Tray updates";
-   ui.Status(69,title,"WG Tray   0.5.3"+(available==null?"":"   →   "+available.Version),"",ui.Accent,true);
+   ui.Status(69,title,"WG Tray   0.5.4"+(available==null?"":"   →   "+available.Version),"",ui.Accent,true);
    if(updating||justUpdated){
     string[] steps=justUpdated?new[]{"Package verified","Installed version confirmed","Tray restarted"}:
        new[]{"Download package","Verify signature and SHA-256","Install and restart WG Tray"};
@@ -89,7 +89,7 @@ namespace WGTray {
    try{
     Step(0,"Checking the signed release…");
     var fresh=await Feed.Check();
-    if(!Feed.SameUpdate(expected,fresh,"0.5.3.0",Feed.Now))
+    if(!Feed.SameUpdate(expected,fresh,"0.5.4.0",Feed.Now))
      throw new Exception("Release changed. Check for updates again.");
     Step(0,"Downloading package…");
     var data=await Feed.Get(new Uri(fresh.Url),true,16777216);
@@ -161,7 +161,7 @@ namespace WGTray {
      using(var stream=File.OpenRead(file)){
       if(!Logic.Matches(stream,sha))throw new Exception("Installer checksum mismatch. Update cancelled.");
       var v=FileVersionInfo.GetVersionInfo(file);
-      if(v.ProductName!="WG Tray Setup"||!Logic.IsNewer(v.FileVersion,"0.5.3.0"))throw new Exception("This is not a newer WG Tray installer.");
+      if(v.ProductName!="WG Tray Setup"||!Logic.IsNewer(v.FileVersion,"0.5.4.0"))throw new Exception("This is not a newer WG Tray installer.");
       var proc=Process.Start(new ProcessStartInfo(file){UseShellExecute=true,WorkingDirectory=dir});
       if(proc==null)throw new Exception("Could not start setup.");
       proc.Dispose();started=true;

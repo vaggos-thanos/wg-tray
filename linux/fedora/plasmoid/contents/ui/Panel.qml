@@ -31,6 +31,9 @@ Rectangle {
     property color line: light ? "#d2dbe1" : "#343b47"
     property color field: light ? "#e9eef2" : "#222934"
     property var tunnel: profile(selected)
+    readonly property var editing: formMode==="edit" ? profile(formName) : null
+    readonly property bool editActive: !!editing && editing.active
+    readonly property bool editStale: formMode==="edit" && (!editing || !editing.managed || editing.blocked || editing.revision!==formRev)
     property bool home: !showSettings && !tunnel && formMode===""
     property bool detail: !showSettings && !!tunnel && formMode===""
     property bool more: false
@@ -146,7 +149,7 @@ Rectangle {
         }
         function onOpenedChanged(){if(!backend.opened)root.samples=[]}
         function onEditorLoaded(name, content, revision) {
-            if(!backend.opened)return
+            if(!backend.opened || !root.detail || root.selected!==name)return
             root.begin("edit", name)
             root.formText=content; root.formRev=revision
         }
@@ -171,7 +174,7 @@ Rectangle {
                     }
                     T {
                         Layout.fillWidth: true; font.bold: true; font.pixelSize: 20
-                        text:root.updatePage?"Updates":root.showSettings?"Settings":root.formMode==="routing"?"Routing":root.formMode==="conflict"||root.formMode==="startupconflict"?"Routing conflict":root.formMode?"WG Tray":root.detail?root.selected:"WG Tray"
+                        text:root.formMode==="edit"?root.formName+".conf":root.updatePage?"Updates":root.showSettings?"Settings":root.formMode==="routing"?"Routing":root.formMode==="conflict"||root.formMode==="startupconflict"?"Routing conflict":root.formMode?"WG Tray":root.detail?root.selected:"WG Tray"
                     }
                     Btn { visible:root.home;text:"⚙";fs:23;ink:root.foreground;flat:true;Accessible.name:"Settings";onClicked:root.openSettings() }
                     Image { visible:root.updatePage;Layout.preferredWidth:33; Layout.preferredHeight:33;source:backend.logoUrl;fillMode:Image.PreserveAspectFit }
@@ -235,7 +238,7 @@ Rectangle {
                         ColumnLayout {
                             Layout.fillWidth:true;spacing:1
                             T { text:offer.installed?"Update installed":"Update available";font.pixelSize:16;font.bold:true; Layout.fillWidth:true }
-                            T { text:"v0.5.3   →   v"+backend.nextVersion;color:root.muted; font.pixelSize:13; Layout.fillWidth:true }
+                            T { text:"v0.5.4   →   v"+backend.nextVersion;color:root.muted; font.pixelSize:13; Layout.fillWidth:true }
                         }
                         QQC.AbstractButton {
                             id:updateAction
@@ -307,7 +310,7 @@ Rectangle {
                 RowLayout {
                     visible:root.home;Layout.fillWidth:true;spacing:16
                     T { Layout.fillWidth:true; text:backend.busy&&!backend.ready?"Checking…":!backend.ready?"Unavailable":"↓  "+root.rate(root.total("rxRate"))+"     ↑  "+root.rate(root.total("txRate"));color:root.muted;font.pixelSize:13 }
-                    T { text:"v0.5.3";color:root.muted;font.pixelSize:12 }
+                    T { text:"v0.5.4";color:root.muted;font.pixelSize:12 }
                 }
                 ColumnLayout {
                     id: details
@@ -356,6 +359,12 @@ Rectangle {
                     }
                     Line {}
                     Btn { Layout.fillWidth:true;text:"Routing   ·   "+(details.p?root.routingText(details.p):"")+"   ›";enabled:!!details.p&&details.p.managed&&!details.p.blocked&&!backend.busy;onClicked:root.begin("routing",root.selected) }
+                    Btn {
+                        objectName:"editConfig"
+                        Layout.fillWidth:true; text:"Edit config   ›"
+                        enabled:backend.ready && !!details.p && details.p.managed && !details.p.blocked && !backend.busy
+                        onClicked:backend.edit(root.selected)
+                    }
                     Option {
                         title:details.p&&details.p.routingMode.startsWith("apps-")?"Start at login":"Start at boot"
                         value:!!details.p && details.p.autostart
@@ -386,7 +395,6 @@ Rectangle {
                         }
                         RowLayout {
                             enabled:!!details.p&&details.p.managed&&!details.p.blocked&&!backend.busy
-                            Btn { text:"Edit";Layout.fillWidth:true;enabled:!!details.p&&!details.p.active&&details.p.routingMode==="original";onClicked:backend.edit(root.selected) }
                             Btn { text:"Export";Layout.fillWidth:true;onClicked:root.begin("export",root.selected) }
                             Btn { text:"Delete";Layout.fillWidth:true;enabled:!!details.p&&!details.p.active&&!details.p.autostart;onClicked:root.begin("delete",root.selected) }
                         }
@@ -407,20 +415,55 @@ Rectangle {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true; visible: root.formMode!=="" && root.formMode!=="routing"; spacing: 7
-                    QQC.Label { visible:root.formMode!=="conflict"&&root.formMode!=="startupconflict"; textFormat: Text.PlainText; text: ({"reconnect":"Reconnect tunnel","new":"Create profile","edit":"Edit profile","import":"Import configuration","export":"Export configuration","delete":"Delete profile","all":"Disconnect managed tunnels","conflict":"Possible routing conflict","startupconflict":"Startup routing conflict"})[root.formMode]||""; font.bold: true; font.pixelSize: 16 }
+                    QQC.Label { visible:root.formMode!=="edit"&&root.formMode!=="conflict"&&root.formMode!=="startupconflict"; textFormat: Text.PlainText; text: ({"reconnect":"Reconnect tunnel","new":"Create profile","edit":"Edit profile","import":"Import configuration","export":"Export configuration","delete":"Delete profile","all":"Disconnect managed tunnels","conflict":"Possible routing conflict","startupconflict":"Startup routing conflict"})[root.formMode]||""; font.bold: true; font.pixelSize: 16 }
                     QQC.TextField { Layout.fillWidth: true; visible: root.formMode==="new"||root.formMode==="import"; placeholderText: "Interface name (1–15 characters)"; text: root.formName; onTextEdited: root.formName=text }
                     QQC.TextField { Layout.fillWidth: true; visible: root.formMode==="import"||root.formMode==="export"; placeholderText: "/home/user/Downloads/profile.conf"; text: root.formPath; onTextEdited: root.formPath=text }
-                    QQC.TextArea { Layout.fillWidth: true; Layout.preferredHeight: 205; visible: root.formMode==="new"||root.formMode==="edit"; text: root.formText; onTextChanged: if(visible) root.formText=text; font.family: "monospace"; font.pixelSize: 12; wrapMode: TextEdit.Wrap; selectByMouse: true; placeholderText: "WireGuard configuration" }
+                    T {
+                        Layout.fillWidth:true; visible:!!root.editing
+                        wrapMode:Text.Wrap; font.pixelSize:13
+                        color:root.editStale||root.editActive?root.amber:root.muted
+                        text:root.editStale?"Profile changed. Reopen Edit config before saving.":
+                             root.editActive?"Disconnect to save. Your draft will stay here. Traffic may use the regular network.":
+                             root.editing&&root.editing.routingMode!=="original"?"Editing the original config. Saved routing and app selections will be kept.":"This configuration contains private keys."
+                    }
+                    Loader {
+                        id: configLoader
+                        active:root.formMode==="new"||root.formMode==="edit"
+                        visible:active; Layout.fillWidth:true; Layout.preferredHeight:245
+                        sourceComponent: QQC.ScrollView {
+                            clip:true
+                            QQC.ScrollBar.horizontal.policy:QQC.ScrollBar.AlwaysOff
+                            QQC.TextArea {
+                                objectName:"configDraft"
+                                textFormat:TextEdit.PlainText
+                                text:root.formText
+                                onTextChanged:if(configLoader.active){root.formText=text;root.acknowledged=false}
+                                font.family:"monospace";font.pixelSize:12
+                                wrapMode:TextEdit.Wrap;selectByMouse:true
+                                inputMethodHints:Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                                placeholderText:"WireGuard configuration"
+                                background:Rectangle {color:root.field;radius:8;border.color:root.line}
+                            }
+                        }
+                    }
                     QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; visible: root.formMode==="reconnect"||root.formMode==="delete"||root.formMode==="all"||root.formMode==="conflict"||root.formMode==="startupconflict"||root.formMode==="export"; wrapMode: Text.Wrap; color:root.formMode==="conflict"||root.formMode==="startupconflict"?root.amber:root.foreground; text: root.formMode==="reconnect"?"Reconnect "+root.formName+"? Traffic may use the regular network during restart.":root.formMode==="delete"?"Permanently remove "+root.formName+".conf?":root.formMode==="all"?"Disconnect all managed active tunnels? External interfaces are not modified.":root.formMode==="conflict"?"Starting "+root.formName+" may conflict with "+((root.profile(root.formName)||{}).conflicts||"another route")+". Traffic could use the wrong tunnel.":root.formMode==="startupconflict"?"Starting "+root.formName+" may conflict with "+((root.profile(root.formName)||{}).startupConflicts||"another startup profile")+". Review startup order.":"Export contains private keys. Existing files are never overwritten." }
-                    QQC.CheckBox { Layout.fillWidth: true; visible: root.formMode==="new"||root.formMode==="edit"||root.formMode==="import"; text: "I trust this config and any root hooks"; checked: root.acknowledged; onToggled: root.acknowledged=checked }
+                    QQC.CheckBox { Layout.fillWidth: true; visible: !root.editActive && (root.formMode==="new"||root.formMode==="edit"||root.formMode==="import"); text: "I trust this config and any root hooks"; checked: root.acknowledged; onToggled: root.acknowledged=checked }
                     RowLayout {
                         Layout.fillWidth: true
                         Btn { text: "Cancel"; onClicked: root.closeForm() }
                         Item { Layout.fillWidth: true }
                         Btn {
+                            visible:root.editActive;objectName:"disconnectForEdit"
+                            enabled:backend.ready&&!backend.busy&&!root.editStale
+                            text:"Disconnect";ink:root.amber
+                            onClicked:backend.toggle(root.formName,false)
+                        }
+                        Btn {
+                            visible:!root.editActive
+                            objectName:"formApply"
                             solid:true
                             text: ({"reconnect":"Reconnect","new":"Create","edit":"Save","import":"Import","export":"Export","delete":"Delete","all":"Disconnect","conflict":"Connect anyway","startupconflict":"Enable anyway"})[root.formMode]||"Apply"
-                            enabled: !backend.busy && (!(root.formMode==="new"||root.formMode==="edit"||root.formMode==="import")||root.acknowledged)
+                            enabled: !backend.busy && !root.editStale && !root.editActive && (root.formMode!=="edit"||backend.ready) && (!(root.formMode==="new"||root.formMode==="edit"||root.formMode==="import")||root.acknowledged)
                             onClicked: {
                                 let m=root.formMode, n=root.formName, path=root.formPath
                                 if (m==="reconnect") {root.closeForm();backend.reconnect(n)}
@@ -451,7 +494,7 @@ Rectangle {
                     T { Layout.fillWidth:true;visible:root.diagnosis;wrapMode:Text.Wrap;color:root.muted;font.pixelSize:13
                         text:"wg-quick · "+(backend.ready?backend.activeCount+" active / "+backend.profiles.length+" profiles":"Status unavailable")+"\nIP lookup · "+backend.location.status+"\nProfiles · /etc/wireguard" }
                     Line {}
-                    T { text:"WG Tray 0.5.3";font.bold:true;font.pixelSize:17 }
+                    T { text:"WG Tray 0.5.4";font.bold:true;font.pixelSize:17 }
                     Btn { Layout.fillWidth:true;solid:backend.updateAvailable;text:backend.updateAvailable?"Update to "+backend.nextVersion+"   ›":backend.updateStage==="installed"?"Update installed   ›":"Updates   ›"
                         onClicked:{root.updatePage=true;if(backend.updateStage==="idle")backend.checkUpdates(false)} }
                     Btn { Layout.fillWidth:true;visible:backend.activeCount>0;text:"Disconnect managed tunnels…";enabled:!backend.busy;onClicked:root.disconnectPrompt() }
@@ -494,7 +537,7 @@ Rectangle {
                                 Layout.fillWidth:true;spacing:3
                                 T { Layout.fillWidth:true;font.pixelSize:18;font.bold:true
                                     text:updates.failed?"Update failed":updates.done?"Update installed":updates.progress?(backend.customChannel?"Downloading":"Installing update"):backend.updateAvailable?"Update available":updates.stage==="current"?"Up to date":updates.stage==="saved"?"Download verified":backend.checkingUpdates?"Checking…":"WG Tray updates" }
-                                T { Layout.fillWidth:true;color:root.muted; text:"WG Tray   "+(updates.done?backend.nextVersion:"0.5.3"+(backend.nextVersion?"   →   "+backend.nextVersion:"")) }
+                                T { Layout.fillWidth:true;color:root.muted; text:"WG Tray   "+(updates.done?backend.nextVersion:"0.5.4"+(backend.nextVersion?"   →   "+backend.nextVersion:"")) }
                             }
                         }
                     }
