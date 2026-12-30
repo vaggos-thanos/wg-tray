@@ -20,7 +20,7 @@
 #include <QRegularExpression>
 namespace desktopapps {
 struct App {QString id,name,icon,exe;QStringList args;QString source,reason;};
-inline QStringList flatpakRoots(){return {QDir::homePath()+"/.local/share/flatpak/exports/share","/var/lib/flatpak/exports/share"};}
+inline QStringList flatpakRoots(){return {QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)+"/flatpak/exports/share",QDir::homePath()+"/.local/share/flatpak/exports/share","/var/lib/flatpak/exports/share"};}
 inline QStringList applications(){
  auto dirs=QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
  for(const auto&root:flatpakRoots())dirs<<root+"/applications";
@@ -67,7 +67,19 @@ inline QList<App> scan(){
    auto exe=args.takeFirst();auto path=QStandardPaths::findExecutable(exe);
    App a{id,entries.value("Name").left(120),entries.value("Icon"),path,{},"Native",{}};
    const bool flatpak=!entries.value("X-Flatpak").isEmpty()||path.endsWith("/flatpak")||dir.contains("/flatpak/exports/");
-   if(flatpak){a.source="Flatpak";a.reason="Flatpak creates a separate systemd scope. Use a native/AppImage build for routed launch on this version.";result<<a;continue;}
+   if(flatpak){
+    a.source="Flatpak";
+    QString app=entries.value("X-Flatpak");
+    if(app.isEmpty())app=id.chopped(8);
+    static const QRegularExpression validId(QStringLiteral(R"(\A[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+\.[A-Za-z_][A-Za-z0-9_-]*\z)"));
+    if(app.size()>255||!validId.match(app).hasMatch())a.reason="Invalid Flatpak application ID.";
+    else if(!QFileInfo("/usr/bin/flatpak").isExecutable()||!QFileInfo("/usr/bin/busctl").isExecutable())
+     a.reason="Flatpak and systemd busctl are required.";
+    // Reconstruct from the installed app ID. Never execute exported wrapper flags.
+    a.exe="/usr/libexec/wg-tray-flatpak";a.args=QStringList{app};
+    if(a.icon.isEmpty())a.icon=app;
+    result<<a;continue;
+   }
    if(entries.value("X-SnapInstanceName").size()>0||path.startsWith("/snap/")||path.endsWith("/snap")){a.source="Snap";a.reason="Snap launch may leave the routing scope.";result<<a;continue;}
    if(entries.value("DBusActivatable")=="true"){a.reason="D-Bus activation may launch outside the routing scope.";result<<a;continue;}
    if(path.isEmpty()||exe.contains('%')||path.endsWith("/gio")||path.endsWith("/gtk-launch")||path.endsWith("/env")||path.endsWith("/sh")||path.endsWith("/bash")||path.endsWith("/xdg-open")){a.reason="Launcher cannot be routed reliably. Add its actual executable instead.";result<<a;continue;}

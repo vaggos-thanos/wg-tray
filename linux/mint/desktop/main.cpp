@@ -79,7 +79,20 @@ private:
 };
 
 static QIcon trayIcon(Backend &backend) {
-    return QIcon(backend.logoUrl().toLocalFile());
+    QIcon source(backend.logoUrl().toLocalFile()), result;
+    if(!backend.updateAvailable())return source;
+    for(int n:{16,22,24,32,48,64}){
+        QPixmap pix(n,n);pix.fill(Qt::transparent);
+        QPainter paint(&pix);paint.setRenderHint(QPainter::Antialiasing);
+        source.paint(&paint,0,0,n,n);
+        paint.scale(n/40.0,n/40.0);
+        paint.setPen(QPen(QColor("#191b22"),1.5));paint.setBrush(QColor("#ffce48"));
+        paint.drawEllipse(QPointF(28,28),11,11);
+        paint.setPen(Qt::NoPen);paint.setBrush(QColor("#201702"));
+        paint.drawRoundedRect(QRectF(26,20,4,10),1,1);paint.drawEllipse(QPointF(28,33.5),2,2);
+        paint.end();result.addPixmap(pix);
+    }
+    return result;
 }
 int main(int argc,char **argv) {
     // Basic Fusion controls, dark palette, software scene graph (no idle GPU loop).
@@ -114,7 +127,8 @@ int main(int argc,char **argv) {
     auto *disconnect=menu.addAction("Disconnect managed tunnels…"); QObject::connect(disconnect,&QAction::triggered,&app,[&]{open("disconnectPrompt");});
     menu.addSeparator(); auto *quit=menu.addAction("Quit WG Tray"); QObject::connect(quit,&QAction::triggered,&app,&QApplication::quit);
     QObject::connect(&backend,&Backend::busyChanged,&app,[&]{quit->setEnabled(!backend.busy());});
-    auto updateTray=[&]{tray.setIcon(trayIcon(backend));tray.setToolTip(backend.ready()?QString("WG Tray · %1 active tunnel(s)").arg(backend.activeCount()):"WG Tray · status unavailable");};
+    auto updateTray=[&]{tray.setIcon(trayIcon(backend));tray.setToolTip(backend.updateAvailable()?QString("WG Tray · Update available · %1").arg(backend.nextVersion()):backend.ready()?QString("WG Tray · %1 active tunnel(s)").arg(backend.activeCount()):"WG Tray · status unavailable");};
+    QObject::connect(&backend,&Backend::updateChanged,&app,updateTray);
     QObject::connect(&backend,&Backend::changed,&app,updateTray); QObject::connect(&backend,&Backend::errorChanged,&app,updateTray); updateTray();
     tray.setContextMenu(&menu); tray.show();
     QObject::connect(&tray,&QSystemTrayIcon::activated,&app,[&](QSystemTrayIcon::ActivationReason reason){if(reason==QSystemTrayIcon::Trigger){if(panel && panel->isVisible() && !backend.busy())panel->hide();else open();}});

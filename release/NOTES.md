@@ -1,9 +1,12 @@
-WG Tray 0.5.1 adds **Download & install** to the native tray. This release installs the new updater. If you are using 0.5.0, use its existing download or installer flow once. Look for **v0.5.1** in the footer.
+WG Tray 0.5.2
 
-- Future official updates recheck the signed release and SHA-256 and request normal system approval. Daily checks never initiate installation.
-- Fedora KDE and Mint use the system package manager and confirm the installed version. Choose **Reload Plasma** on Fedora or **Restart WG Tray** on Mint when convenient.
-- Windows updates use the existing installer without a second wizard. UAC stays enabled and the tray restarts after file verification. The standalone installer retains setup and repair options.
-- Existing profiles and tunnel services are kept. Custom Linux source channels remain download-only.
+The tray checks the signed feed at startup and every 15 minutes while running, even with the popup closed. A yellow **!** marks an available update. Click **Update** on the home screen and approve the system prompt. Automatic checks never start installation. You can turn them off in Settings.
+
+After a verified upgrade, only WG Tray relaunches on Windows and Mint. On Fedora KDE choose **Reload Plasma** or **Later**. WG Tray leaves tunnel services running.
+
+From 0.5.1, use **Settings → Updates → Download & install** once (**Update WG Tray** in Windows Settings). On Mint click **Restart WG Tray** this time. From 0.5.0 or earlier use the previous installer or download action. Custom Linux source channels remain download-only.
+
+Linux now supports routed launch of compatible Flatpaks in Include and Bypass modes. Quit the app completely, select it in **Routing → Apps**, choose **Apply apps**, then **Run** from WG Tray with the tunnel active. Starting it from the desktop does not use this routing group. Snap remains unsupported.
 
 - **Windows 10/11 x64** · Run the EXE. The installer has no Authenticode signature. Keep SmartScreen and UAC enabled.
 - **Fedora 44 KDE x86_64** · Install the RPM with dnf and reload Plasma.

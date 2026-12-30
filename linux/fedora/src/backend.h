@@ -46,14 +46,14 @@ public:
  void setAutoUpdates(bool enabled);
  QString updateMessage()const{return m_updateMessage;}
  bool checkingUpdates()const{return m_checkingUpdates;}
- bool updateAvailable()const{return m_updateStage=="available" && !m_nextVersion.isEmpty();}
+ bool updateAvailable()const{return (m_updateStage=="available"||m_updateStage=="checking") && !m_nextVersion.isEmpty();}
  QString updateStage()const{return m_updateStage;}
  QString nextVersion()const{return m_nextVersion;}
  bool customChannel()const{return m_customChannel;}
  bool installing()const{return m_installing;}
  Q_INVOKABLE void restartUpdated();
  Q_INVOKABLE void checkUpdates(bool download);
- QVariantList profiles() const{return m_profiles;} bool busy()const{return m_busy||m_installing;} bool ready()const{return m_ready;} QString error()const{return m_error;} QString notice()const{return m_notice;} int activeCount()const;
+ QVariantList profiles() const{return m_profiles;} bool busy()const{return m_busy||m_installing||m_flatLaunching;} bool ready()const{return m_ready;} QString error()const{return m_error;} QString notice()const{return m_notice;} int activeCount()const;
  bool opened()const{return m_opened;} void setOpened(bool); int refreshSeconds()const{return m_seconds;} void setRefreshSeconds(int);
  Q_INVOKABLE bool saveApps(const QString &name,const QString &mode,const QString &revision,const QStringList &previous,const QStringList &apps);
  Q_INVOKABLE QVariantList installedApps() const; Q_INVOKABLE bool addManualApp(const QString&); Q_INVOKABLE QStringList selectedApps(const QString&) const; Q_INVOKABLE void saveRouting(const QString&,const QString&,const QString&,const QString&,const QStringList&); Q_INVOKABLE void launchRoutedApp(const QString&,const QString&);
@@ -65,6 +65,8 @@ private:
  QString m_reconnect,m_reconnectRev;
  QHash<QString,QString> m_icons;
  bool m_iconsLoaded=false;
+ bool m_flatLaunching=false;
+ QTimer m_updateTimer;
  bool m_checkingUpdates=false,m_installing=false,m_customChannel=false;
  QString m_updateStage="idle";
  QProcess m_scope; QTimer m_scopeTimer; QString m_scopeName,m_launchProfile,m_launchId; QStringList m_routeApps; QString m_routeMode; bool m_loginChecked=false; qint64 m_ignoreRouteUntil=0;

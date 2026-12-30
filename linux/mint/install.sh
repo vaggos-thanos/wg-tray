@@ -8,7 +8,7 @@ source /etc/os-release
 sudo apt-get update
 sudo apt-get install -y cmake g++ make dpkg-dev python3 qt6-base-dev qt6-declarative-dev qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtqml-workerscript libqt6svg6 qt6-wayland wireguard-tools pkexec polkitd curl openssl nftables iproute2 fonts-noto-color-emoji adwaita-icon-theme
 ./build-deb.sh
-package="$PWD/dist/wg-tray-mint_0.5.1_amd64.deb"
+package="$PWD/dist/wg-tray-mint_0.5.2_amd64.deb"
 sudo apt-get install -y "$package"
 if [[ ! -e /etc/wireguard && ! -L /etc/wireguard ]]; then sudo install -d -o root -g root -m 0700 /etc/wireguard; fi
 systemctl --user daemon-reload || true

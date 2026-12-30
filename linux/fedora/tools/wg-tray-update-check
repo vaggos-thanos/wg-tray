@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
-CURRENT="0.5.1"
+CURRENT="0.5.2"
 CHANNEL=Path("/etc/wg-tray")
 TARGET="fedora"
 LIMIT=16*1024*1024
@@ -95,7 +95,7 @@ def apply_package(raw,data,expected,target):
                 command=["/usr/bin/apt-get","-y","--no-remove","--only-upgrade","install",str(package)]
             else:
                 command=["/usr/bin/dnf","-y","install",str(package)]
-            env={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","HOME":"/root","LC_ALL":"C","DEBIAN_FRONTEND":"noninteractive"}
+            env={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","HOME":"/root","LC_ALL":"C","DEBIAN_FRONTEND":"noninteractive","NEEDRESTART_MODE":"l"}
             event("installing")
             subprocess.run(command,check=True,env=env,cwd="/",stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL)
             require(native_version(target)==v)

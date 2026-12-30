@@ -172,7 +172,7 @@ Rectangle {
                         Layout.fillWidth: true; font.bold: true; font.pixelSize: 20
                         text:root.updatePage?"Updates":root.showSettings?"Settings":root.formMode==="routing"?"Routing":root.formMode==="conflict"||root.formMode==="startupconflict"?"Routing conflict":root.formMode?"WG Tray":root.detail?root.selected:"WG Tray"
                     }
-                    Btn { visible: root.home; text:backend.updateAvailable?"Update  ⚙":"⚙"; fs:backend.updateAvailable?15:23; ink:backend.updateAvailable?root.green:root.foreground; flat:true; Accessible.name:"Settings"; onClicked:{root.openSettings();if(backend.updateAvailable||backend.updateStage==="installed")root.updatePage=true} }
+                    Btn { visible:root.home;text:"⚙";fs:23;ink:root.foreground;flat:true;Accessible.name:"Settings";onClicked:root.openSettings() }
                     Image { visible:root.updatePage;Layout.preferredWidth:33; Layout.preferredHeight:33;source:backend.logoUrl;fillMode:Image.PreserveAspectFit }
                     Toggle {
                         visible: root.detail; value: !!root.tunnel && root.tunnel.active
@@ -216,6 +216,39 @@ Rectangle {
                             visible:backend.location.enabled && !backend.maskIp;Layout.fillWidth:true;spacing:8
                             Text { text:backend.location.flag; font.family:"Noto Color Emoji"; font.pixelSize:20 }
                             T { Layout.fillWidth:true; text:backend.location.stale?backend.location.status:backend.location.country; color:backend.location.stale?root.amber:root.foreground }
+                        }
+                    }
+                }
+                Rectangle {
+                    id: offer
+                    readonly property bool installed:backend.updateStage==="installed"
+                    visible:root.home && (backend.updateAvailable||installed)
+                    Layout.fillWidth:true;implicitHeight:61;radius:11
+                    color:Qt.tint(root.color,Qt.rgba(1,0.72,0.03,0.10));border.color:root.light?"#cea350":"#876d26"
+                    RowLayout {
+                        anchors.fill:parent;anchors.margins:11;spacing:10
+                        Rectangle {
+                            implicitWidth:24;implicitHeight:24;radius:12;color:"#ffce48"
+                            Text { anchors.centerIn:parent;color:"#271b05";font.pixelSize:17;font.bold:true;text:offer.installed?"✓":"!" }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth:true;spacing:1
+                            T { text:offer.installed?"Update installed":"Update available";font.pixelSize:16;font.bold:true; Layout.fillWidth:true }
+                            T { text:"v0.5.2   →   v"+backend.nextVersion;color:root.muted; font.pixelSize:13; Layout.fillWidth:true }
+                        }
+                        QQC.AbstractButton {
+                            id:updateAction
+                            text:offer.installed?"Finish":backend.customChannel?"Source":"Update"
+                            enabled:!backend.busy&&!backend.checkingUpdates
+                            implicitWidth:88;implicitHeight:34
+                            opacity:enabled?1:0.6
+                            background:Rectangle {radius:9;color:updateAction.down?"#d9aa27":"#ffce48";border.color:updateAction.activeFocus?root.foreground:"transparent"}
+                            contentItem:Text {text:updateAction.text;font.pixelSize:14;font.bold:true;color:"#271b05";horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+                            onClicked:{
+                                root.openSettings()
+                                root.updatePage=true
+                                if(!offer.installed)backend.checkUpdates(true)
+                            }
                         }
                     }
                 }
@@ -273,7 +306,7 @@ Rectangle {
                 RowLayout {
                     visible:root.home;Layout.fillWidth:true;spacing:16
                     T { Layout.fillWidth:true; text:backend.busy&&!backend.ready?"Checking…":!backend.ready?"Unavailable":"↓  "+root.rate(root.total("rxRate"))+"     ↑  "+root.rate(root.total("txRate"));color:root.muted;font.pixelSize:13 }
-                    T { text:"v0.5.1";color:root.muted;font.pixelSize:12 }
+                    T { text:"v0.5.2";color:root.muted;font.pixelSize:12 }
                 }
                 ColumnLayout {
                     id: details
@@ -417,7 +450,7 @@ Rectangle {
                     T { Layout.fillWidth:true;visible:root.diagnosis;wrapMode:Text.Wrap;color:root.muted;font.pixelSize:13
                         text:"wg-quick · "+(backend.ready?backend.activeCount+" active / "+backend.profiles.length+" profiles":"Status unavailable")+"\nIP lookup · "+backend.location.status+"\nProfiles · /etc/wireguard" }
                     Line {}
-                    T { text:"WG Tray 0.5.1";font.bold:true;font.pixelSize:17 }
+                    T { text:"WG Tray 0.5.2";font.bold:true;font.pixelSize:17 }
                     Btn { Layout.fillWidth:true;solid:backend.updateAvailable;text:backend.updateAvailable?"Update to "+backend.nextVersion+"   ›":backend.updateStage==="installed"?"Update installed   ›":"Updates   ›"
                         onClicked:{root.updatePage=true;if(backend.updateStage==="idle")backend.checkUpdates(false)} }
                     Btn { Layout.fillWidth:true;visible:backend.activeCount>0;text:"Disconnect managed tunnels…";enabled:!backend.busy;onClicked:root.disconnectPrompt() }
@@ -460,7 +493,7 @@ Rectangle {
                                 Layout.fillWidth:true;spacing:3
                                 T { Layout.fillWidth:true;font.pixelSize:18;font.bold:true
                                     text:updates.failed?"Update failed":updates.done?"Update installed":updates.progress?(backend.customChannel?"Downloading":"Installing update"):backend.updateAvailable?"Update available":updates.stage==="current"?"Up to date":updates.stage==="saved"?"Download verified":backend.checkingUpdates?"Checking…":"WG Tray updates" }
-                                T { Layout.fillWidth:true;color:root.muted; text:"WG Tray   "+(updates.done?backend.nextVersion:"0.5.1"+(backend.nextVersion?"   →   "+backend.nextVersion:"")) }
+                                T { Layout.fillWidth:true;color:root.muted; text:"WG Tray   "+(updates.done?backend.nextVersion:"0.5.2"+(backend.nextVersion?"   →   "+backend.nextVersion:"")) }
                             }
                         }
                     }
@@ -471,7 +504,7 @@ Rectangle {
                         Line {}
                         RowLayout { T { Layout.fillWidth:true;text:"Channel" } T { text:backend.customChannel?"Custom · source only":"Stable";color:root.muted } }
                         Line {}
-                        Option { title:"Daily update check";value:backend.autoUpdates;onPressed:backend.autoUpdates=!value }
+                        Option { title:"Check every 15 minutes";value:backend.autoUpdates;onPressed:backend.autoUpdates=!value }
                     }
                     ColumnLayout {
                         Layout.fillWidth:true;visible:updates.progress||updates.done;spacing:12

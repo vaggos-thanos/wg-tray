@@ -8,23 +8,35 @@ namespace WGTray {
  public partial class Tray {
   Feed available;
   bool checkingFeed;
-  string feedStatus="v0.5.1 installed";
-  bool Daily {get{return Convert.ToString(Registry.GetValue(Key,"DailyUpdates",1))!="0";}}
+  string feedStatus="v0.5.2 installed";
+  readonly Timer feedTimer=new Timer{Interval=15*60*1000};
+  bool AutomaticChecks {get{return Convert.ToString(Registry.GetValue(Key,"DailyUpdates",1))!="0";}}
   async void CheckFeed(bool manual){
-   if(checkingFeed||quitting||updating||justUpdated)return;
+   if(checkingFeed||quitting||updating||(!manual&&!AutomaticChecks))return;
+   var prior=available;
    try{
-    long last;
-    if(!manual&&(!Daily||(long.TryParse(Convert.ToString(Registry.GetValue(Key,"LastUpdateCheck","0")),out last)&&last<=Feed.Now&&Feed.Now-last<86400)))return;
+    if(AutomaticChecks){feedTimer.Stop();feedTimer.Start();}
     checkingFeed=true;feedStatus="Checking signature…";Invalidate();
-    Registry.SetValue(Key,"LastUpdateCheck",Feed.Now,RegistryValueKind.QWord);
     var result=await Feed.Check();
     if(quitting||IsDisposed)return;
-    available=Logic.IsNewer(result.Version+".0","0.5.1.0")?result:null;
-    feedStatus=available==null?"v0.5.1 is current":"v"+available.Version+" available";
+    available=Logic.IsNewer(result.Version+".0","0.5.2.0")?result:null;
+    feedStatus=available==null?"v0.5.2 is current":"v"+available.Version+" available";
 
-    if(!manual&&available!=null)tray.ShowBalloonTip(5000,"WG Tray update",feedStatus+" · Open Settings to review.",ToolTipIcon.Info);
-   }catch{available=null;feedStatus="Check failed · try again";}
-   finally{checkingFeed=false;if(!IsDisposed)Invalidate();}
+    if(!manual&&available!=null&&(prior==null||prior.Version!=available.Version))
+     tray.ShowBalloonTip(5000,"WG Tray update",feedStatus+" · Open WG Tray to update.",ToolTipIcon.Info);
+   }catch{
+    if(available!=null&&Feed.Now>=available.Expires)available=null;
+    feedStatus="Check failed · try again";
+   }finally{
+    checkingFeed=false;
+    if(!quitting&&!IsDisposed)Present();
+   }
+  }
+  void ToggleChecks(){
+   bool on=!AutomaticChecks;
+   Registry.SetValue(Key,"DailyUpdates",on?1:0);
+   if(on){feedTimer.Start();CheckFeed(false);}else feedTimer.Stop();
+   Invalidate();
   }
   bool updating,waitingForSetup,justUpdated;
   int installStep;
@@ -37,7 +49,7 @@ namespace WGTray {
    Art.Mark(ui.G,ui.Accent,308,18,34);
    string title=justUpdated?"Update installed":updating?"Installing update":checkingFeed?"Checking…":
     available!=null?"Update available":feedStatus.StartsWith("Check failed")?"Check failed":"WG Tray updates";
-   ui.Status(69,title,"WG Tray   0.5.1"+(available==null?"":"   →   "+available.Version),"",ui.Accent,true);
+   ui.Status(69,title,"WG Tray   0.5.2"+(available==null?"":"   →   "+available.Version),"",ui.Accent,true);
    if(updating||justUpdated){
     string[] steps=justUpdated?new[]{"Package verified","Installed version confirmed","Tray restarted"}:
        new[]{"Download package","Verify signature and SHA-256","Install and restart WG Tray"};
@@ -57,7 +69,7 @@ namespace WGTray {
    ui.Text("Windows · x64",199,155,140,42,14,ui.Muted,false,true);ui.Rule(197);
    ui.Text("Channel",20,198,122,42,15,ui.Fg);
    ui.Text("Stable",199,198,140,42,14,ui.Muted,false,true);ui.Rule(240);
-   Entry("Daily update check",241,()=>{Registry.SetValue(Key,"DailyUpdates",Daily?0:1);Invalidate();},Daily);
+   Entry("Check every 15 minutes",241,ToggleChecks,AutomaticChecks);
    ui.Text(available==null?feedStatus:"Admin approval required. Profiles are kept.",18,298,327,38,13,ui.Muted);
    if(!checkingFeed){
     if(available==null)Button("Check for updates",342,()=>CheckFeed(true),true);
@@ -77,7 +89,7 @@ namespace WGTray {
    try{
     Step(0,"Checking the signed release…");
     var fresh=await Feed.Check();
-    if(!Feed.SameUpdate(expected,fresh,"0.5.1.0",Feed.Now))
+    if(!Feed.SameUpdate(expected,fresh,"0.5.2.0",Feed.Now))
      throw new Exception("Release changed. Check for updates again.");
     Step(0,"Downloading package…");
     var data=await Feed.Get(new Uri(fresh.Url),true,16777216);
@@ -119,7 +131,7 @@ namespace WGTray {
    ui.Text("SHA-256 from the trusted release",18,172,321,26,13,ui.Muted);
    ui.Box(18,201,324,36,7,ui.Field,System.Drawing.Color.Transparent);
    ui.Target("hash",18,201,324,36,()=>digest.Focus());
-   Entry("Daily check on open",248,()=>{Registry.SetValue(Key,"DailyUpdates",Daily?0:1);Invalidate();},Daily);
+   Entry("Check every 15 minutes",248,ToggleChecks,AutomaticChecks);
    ui.Text("Saved profiles and tunnel services are kept.",18,307,330,26,13,ui.Muted);
    Button("Verify and open installer",353,UpdateRelease,true);
   }
@@ -149,7 +161,7 @@ namespace WGTray {
      using(var stream=File.OpenRead(file)){
       if(!Logic.Matches(stream,sha))throw new Exception("Installer checksum mismatch. Update cancelled.");
       var v=FileVersionInfo.GetVersionInfo(file);
-      if(v.ProductName!="WG Tray Setup"||!Logic.IsNewer(v.FileVersion,"0.5.1.0"))throw new Exception("This is not a newer WG Tray installer.");
+      if(v.ProductName!="WG Tray Setup"||!Logic.IsNewer(v.FileVersion,"0.5.2.0"))throw new Exception("This is not a newer WG Tray installer.");
       var proc=Process.Start(new ProcessStartInfo(file){UseShellExecute=true,WorkingDirectory=dir});
       if(proc==null)throw new Exception("Could not start setup.");
       proc.Dispose();started=true;

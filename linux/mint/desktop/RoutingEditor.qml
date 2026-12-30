@@ -164,7 +164,7 @@ ColumnLayout {
         }
         QQC.Label { Layout.fillWidth: true; visible: editor.filtered.length===0; text: "No applications match."; opacity: 0.7; wrapMode: Text.Wrap }
         QQC.Label { Layout.fillWidth: true; visible: !!editor.profile&&editor.profile.active&&!editor.profile.appScopeReady; text: "Routing group is unavailable. Reconnect in the current desktop session."; color: editor.warning; wrapMode: Text.Wrap }
-        QQC.Label { Layout.fillWidth: true; text: "Quit running apps first. Start selected apps here and removed apps normally. System DNS is separate. Flatpak and Snap routing unavailable."; wrapMode: Text.Wrap; font.pixelSize: 11; opacity: 0.8 }
+        QQC.Label { Layout.fillWidth: true; text: "Quit running apps first. Start selected apps here and removed apps normally. Flatpaks use their default command. System DNS is separate. Snap routing unavailable."; wrapMode: Text.Wrap; font.pixelSize: 11; opacity: 0.8 }
     }
     RowLayout {
         Layout.fillWidth: true

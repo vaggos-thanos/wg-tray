@@ -2,7 +2,7 @@
 
 A native desktop tray for switching WireGuard tunnels and choosing which applications or networks use them. WG Tray works with existing profiles on Windows, Fedora KDE and Linux Mint.
 
-**0.5.1 · Preview** — This repository contains the source and build scripts. Verify routing on your machine before relying on it for sensitive traffic.
+**0.5.2 · Preview** — This repository contains the source and build scripts. Verify routing on your machine before relying on it for sensitive traffic.
 
 | Platform | Desktop | Backend | Build and installation |
 | --- | --- | --- | --- |
@@ -10,11 +10,15 @@ A native desktop tray for switching WireGuard tunnels and choosing which applica
 | Fedora x86_64 | KDE Plasma 6 widget | wg-quick, systemd and nftables | [Fedora guide](linux/fedora/README.md) |
 | Linux Mint 22.x amd64 | Qt 6 tray | wg-quick, systemd and nftables | [Mint guide](linux/mint/README.md) |
 
-## What's new in 0.5.1
+## What's new in 0.5.2
 
-**Settings → Updates → Download & install** runs the verified upgrade inside WG Tray. On Windows choose **Update WG Tray** in Settings. Approve the normal system prompt. Windows relaunches the tray, Mint offers **Restart WG Tray** and Fedora KDE offers **Reload Plasma** or **Later**. Installation does not change saved profiles or request tunnel restarts.
+The tray checks the signed feed at startup and every 15 minutes while running, even with the popup closed. A yellow **!** marks an available update. Click **Update** on the home screen and approve the system prompt. Automatic checks never start installation. You can turn them off in Settings.
 
-If you are running 0.5.0 or earlier, install this release once through the previous download flow. The new button appears when a newer stable release is available to 0.5.1. Custom Linux source channels keep their download-only behavior.
+After a verified upgrade, only WG Tray relaunches on Windows and Mint. On Fedora KDE choose **Reload Plasma** or **Later**. WG Tray leaves tunnel services running.
+
+From 0.5.1, use **Settings → Updates → Download & install** once (**Update WG Tray** in Windows Settings). On Mint click **Restart WG Tray** this time. From 0.5.0 or earlier use the previous installer or download action. Custom Linux source channels remain download-only.
+
+Linux now supports routed launch of compatible Flatpaks in Include and Bypass modes. Quit the app completely, select it in **Routing → Apps**, choose **Apply apps**, then **Run** from WG Tray with the tunnel active. Starting it from the desktop does not use this routing group. Snap remains unsupported.
 
 ## 0.5.0
 
@@ -27,7 +31,7 @@ If you are running 0.5.0 or earlier, install this release once through the previ
 
 [Website](https://wgtray.vaggos.dev) · [GitHub Releases](https://github.com/vaggos-thanos/wg-tray/releases/latest) · [Verification](release/README.md)
 
-Choose the x64 Windows setup, the Fedora 44 KDE RPM or the Linux Mint 22.x DEB. From 0.4.5, check for updates in Settings. Users on 0.4.4 and earlier should install 0.5.1 manually once.
+Choose the x64 Windows setup, the Fedora 44 KDE RPM or the Linux Mint 22.x DEB. From 0.4.5, check for updates in Settings. Users on 0.4.4 and earlier should install 0.5.2 manually once.
 
 ## Get started from source
 
@@ -38,7 +42,7 @@ Clone this repository and run the relevant commands from its root. Review the bu
 ~~~powershell
 cd windows
 .\Build.ps1
-.\dist\WG-Tray-0.5.1-Setup-x64.exe
+.\dist\WG-Tray-0.5.2-Setup-x64.exe
 ~~~
 
 **Fedora KDE or Linux Mint** — Choose the appropriate directory and run the installer as your desktop user. The installer builds and tests a local RPM or DEB. It keeps existing profiles in /etc/wireguard.
@@ -51,7 +55,7 @@ cd linux/fedora  # use linux/mint on Linux Mint
 ## Using app routing
 
 - On Windows, open **Routing → Apps** and choose the executable paths. **Apply & reconnect** restarts the WireSock connection once. Traffic can use the regular network during this gap.
-- On Linux, **Apply apps** edits the launch list without restarting the tunnel. Close existing instances, then use **Run** in WG Tray. Removed applications should be started normally. Selecting a name does not reroute running processes. Flatpak and Snap launchers are detected but unsupported for routed launch in this version.
+- On Linux, **Apply apps** edits the launch list without restarting the tunnel. Close existing instances, then use **Run** in WG Tray. Removed applications should be started normally. Selecting a name does not reroute running processes. Flatpaks use their default command. Check per-app traffic, including DNS and IPv6, before relying on routing.
 - Multiple native tunnels can coexist when address ranges, routes and DNS settings are compatible. Review conflict warnings. A running interface alone does not establish a successful handshake.
 
 ## Privacy and limitations
@@ -60,7 +64,7 @@ Public IP lookup sends requests to ip-api.com over plain HTTP. Turn it off in Se
 
 Treat configurations as secrets. Only import trusted profiles. Linux wg-quick hooks can execute privileged commands. See [security guidance](SECURITY.md) before sharing diagnostics.
 
-Opening the tray checks https://updates.vaggos.dev/stable.json at most once a day. Disable daily checks in Settings. Clients verify the signed manifest and download digest. Installation requires user action. The EXE, RPM and DEB do not carry separate publisher signatures.
+WG Tray checks https://updates.vaggos.dev/stable.json at startup and every 15 minutes unless disabled in Settings. Clients verify the signed manifest and download digest. Installation requires user action. The EXE, RPM and DEB do not carry separate publisher signatures.
 
 ## Development
 

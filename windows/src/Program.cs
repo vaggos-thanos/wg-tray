@@ -11,8 +11,8 @@ using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-[assembly:System.Reflection.AssemblyVersion("0.5.1.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.5.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.5.2.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.5.2.0")]
 [assembly:System.Reflection.AssemblyProduct("WG Tray")]
 [assembly:System.Reflection.AssemblyTitle("WG Tray")]
 [assembly:System.Reflection.AssemblyCompany("WG Tray contributors")]
@@ -49,6 +49,9 @@ namespace WGTray {
     lookup.Pause();lookup.Resume();
    }
    if(!Core.ParseWS("Not connected").Known||Core.Parse("10.0.0.1/32").Count!=1)throw new Exception("Core startup check failed");
+   using(var icon=Art.Logo(32,Art.Gray,true)){
+    if(icon.GetPixel(18,23).R<190)throw new Exception("Update badge check failed");
+   }
    using(var bmp=new Bitmap(360,291))using(var g=Graphics.FromImage(bmp)){
     var surface=new Surface(false){G=g};surface.Status(60,"Disconnected","Desktop IP","",Art.Gray);
     Art.Mark(g,Art.Mint,17,17,38);
@@ -139,7 +142,10 @@ namespace WGTray {
    NotifyRouteChange2(0,routeCallback,IntPtr.Zero,false,out routeHandle);
    exitWait=ThreadPool.RegisterWaitForSingleObject(exitSignal,(obj,timeout)=>Post(()=>{if(waitingForSetup){quitting=true;Close();}else if(!busy&&!dialog)Quit();}),null,-1,false);
    Shown+=async(s,e)=>{
-    Hide();int round=2;try{DwmSetWindowAttribute(Handle,33,ref round,4);}catch{}
+    Hide();
+    feedTimer.Tick+=(sender,tick)=>CheckFeed(false);
+    if(AutomaticChecks){feedTimer.Start();CheckFeed(false);}
+    int round=2;try{DwmSetWindowAttribute(Handle,33,ref round,4);}catch{}
     string scan=null;
     try{scan=Backend.PendingScan();}catch(Exception ex){Warn(ex.Message);}
     if(scan!=null){
@@ -159,7 +165,7 @@ namespace WGTray {
    };
    FormClosing+=(s,e)=>{
     if(!quitting&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();return;}
-    quitting=true;meter.Dispose();debounce.Dispose();exitWait.Unregister(null);exitSignal.Dispose();
+    quitting=true;feedTimer.Dispose();meter.Dispose();debounce.Dispose();exitWait.Unregister(null);exitSignal.Dispose();
     NetworkChange.NetworkAddressChanged-=Network;NetworkChange.NetworkAvailabilityChanged-=Availability;
     SystemEvents.UserPreferenceChanged-=Preference;SystemEvents.PowerModeChanged-=Power;
     if(routeHandle!=IntPtr.Zero)CancelMibChangeNotify2(routeHandle);
@@ -179,11 +185,15 @@ namespace WGTray {
    ui=new Surface(light);BackColor=ui.Bg;ForeColor=ui.Fg;
    foreach(Control c in Controls){c.BackColor=ui.Field;c.ForeColor=ui.Fg;}
   }
+  bool badgeShown;
   void SetIcon(Color color,string caption){
+   bool badge=available!=null;
+   if(badge)caption="Update "+available.Version+" · "+caption;
    string t="WG Tray · "+caption;tray.Text=t.Substring(0,Math.Min(t.Length,63));
-   if(dynamicIcon!=null&&color==tone)return;
+   if(dynamicIcon!=null&&color==tone&&badge==badgeShown)return;
+   badgeShown=badge;
    tone=color;
-   using(var bm=Art.Logo(Math.Max(16,ScalePx(16)),color)){
+   using(var bm=Art.Logo(Math.Max(16,ScalePx(16)),color,badge)){
     IntPtr h=bm.GetHicon();try{
      using(var ico=Icon.FromHandle(h)){var old=dynamicIcon;dynamicIcon=(Icon)ico.Clone();tray.Icon=dynamicIcon;if(old!=null)old.Dispose();}
     }finally{DestroyIcon(h);}
@@ -193,7 +203,7 @@ namespace WGTray {
    if(updating){Show();Activate();return;}
    justUpdated=false;
    screen=Screen.FromPoint(Cursor.Position).WorkingArea;
-   Go("home");Show();Activate();CheckFeed(false);Post(async()=>await Inspect(false));
+   Go("home");Show();Activate();Post(async()=>await Inspect(false));
   }
   void RequestIP(bool now){
    if(!geoOn)return;

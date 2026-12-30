@@ -1,15 +1,23 @@
-# WG Tray 0.5.1 · Linux
+# WG Tray 0.5.2 · Linux
 
 Native low-resource WireGuard frontend. Fedora KDE Plasma 6 and Linux Mint 22.x amd64 share the same routing and IP-detection implementation. Existing profiles remain in /etc/wireguard, with root-only permissions.
 
 ## Install / upgrade
 Extract the appropriate archive and run `./install.sh` as your ordinary desktop user. The installer builds, runs core tests, creates a local RPM/DEB and installs it. No tunnel operations or config edits during package installation; existing Polkit configuration is retained. Reload the Plasma widget or quit/relaunch the Mint tray. Save work before restarting Plasma. Back up /etc/wireguard securely before testing changes.
 
-## 0.5.1 · In-app upgrades
+## 0.5.2 · Updates and Flatpak launch
 
-Upgrade to this release using the older Download action and install the package once. For future releases, open **Settings → Updates → Download & install**. Approve the system prompt. The helper validates the signed metadata and exact package bytes again before using apt on Mint or dnf on Fedora 44. If verification or installation fails, check the installed version and package manager before retrying.
+The tray checks the signed feed at startup and every 15 minutes while running, even with the popup closed. A yellow **!** marks an available update. Click **Update** on the home screen and approve the system prompt. Automatic checks never start installation. You can turn them off in Settings.
 
-Use **Restart WG Tray** on Mint or **Reload Plasma** on Fedora when ready. Reloading Plasma briefly removes the desktop panel. **Later** keeps the old process running until you reload or sign out. Custom channels continue to download source only.
+After a verified upgrade, only WG Tray relaunches on Windows and Mint. On Fedora KDE choose **Reload Plasma** or **Later**. WG Tray leaves tunnel services running.
+
+From 0.5.1, use **Settings → Updates → Download & install** once (**Update WG Tray** in Windows Settings). On Mint click **Restart WG Tray** this time. From 0.5.0 or earlier use the previous installer or download action. Custom Linux source channels remain download-only.
+
+The helper checks the signed release and package digest again before running apt or dnf. If installation fails, check the installed version and package manager before retrying.
+
+Linux now supports routed launch of compatible Flatpaks in Include and Bypass modes. Quit the app completely, select it in **Routing → Apps**, choose **Apply apps**, then **Run** from WG Tray with the tunnel active. Starting it from the desktop does not use this routing group. Snap remains unsupported.
+
+Test with the exported Stremio Flatpak entry. This requires a user systemd session, cgroup v2, busctl, Flatpak and a runtime with /bin/sh. An unprivileged launcher starts a waiting shell inside the sandbox. It asks user systemd to place that process in the routing slice and verifies the cgroup and active profile before releasing the default app command. A failed check stops launch. No Flatpak permission overrides are applied. Custom commands, desktop arguments, existing sockets, separate background services and portal traffic are outside this mechanism. Check the actual app connection, DNS and IPv6 independently.
 
 ## 0.5.0
 
@@ -24,14 +32,12 @@ Use **Settings → Check for updates** and **Download** on 0.4.5 or 0.5.0. Insta
 ## 0.4.4 changes
 
 - Choose an existing Apps tunnel and open Routing. Change the selected native programs, then use Apply apps or Apply + run. The latter saves the whole selection and starts the chosen program. The user list changes without stopping wg-quick, rewriting /etc/wireguard or disabling login startup. An empty list here means no selected launches, not a change to the routing mode. In Bypass mode unselected traffic is still subject to the original VPN routes.
-- Fully close an existing app before launching it from the editor. Reopen removed apps normally. Running processes and existing sockets stay in their current routing group. Changing routing mode, Include/Bypass direction, networks or root configuration still requires a disconnected tunnel. Flatpak and Snap are still excluded from scoped launch.
+- Fully close an existing app before launching it from the editor. Reopen removed apps normally. Running processes and existing sockets stay in their current routing group. Changing routing mode, Include/Bypass direction, networks or root configuration still requires a disconnected tunnel.
 - Dynamic WG Tray logo with idle, active, unknown and error states. Settings and routing have dedicated views. The previous optional icon download is no longer needed.
-- Version 0.4.5 checks the signed feed at https://updates.vaggos.dev/stable.json when the popup opens, at most once a day. Disable this in Settings. Download verifies the package before saving it. Install it through your package manager. Existing custom channels under /etc/wg-tray continue to download source archives.
 
 ## Features from 0.3.0
 - App inventory searches standard desktop entries plus both standard user/system Flatpak export locations. Stremio Flatpak is listed when its exported desktop entry is installed; app names, source and real theme/exported icons are visible. Search by app name, desktop ID or source.
 - Bare executables and AppImages can be added by absolute executable path. Native apps launch from the routing editor after connection; close prior instances first.
-- Flatpak, Snap, D-Bus-activated and wrapper launchers are now **visible but not eligible for routed launch** when containment cannot be guaranteed. Flatpak can move itself out of our systemd slice; a native Stremio/AppImage build is the supported test path. Do not mistake discovery for routing.
 - Network Include/Bypass saves use an independent table/priority per profile: table 60000–64095, priority 16000–20095. Resources derive from the interface name, are checked before use, and never intentionally overwrite other rules. Disjoint profiles can run simultaneously. Hash collision or occupied system resources fails the operation. IPv4 and IPv6 supported.
 - Existing split configs from 0.2.0 remain readable and work with the old hook. To migrate a network profile, disconnect, open Routing, and save the same rules again. No automatic migration while active. App routing retains its one legacy scope; do not activate two app-routing profiles concurrently.
 - Startup: ordinary and network profiles use systemd boot startup. App routing uses a per-user desktop login preference (one app profile), since its slice requires the user session. Logout/login with the tray enabled to test. Conflicting active routes cause login startup to skip and display a warning. Boot startup warns about known overlaps when enabled; if accepted, systemd still controls boot ordering.

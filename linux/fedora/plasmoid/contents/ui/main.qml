@@ -10,7 +10,7 @@ PlasmoidItem {
     Plasmoid.status: PlasmaCore.Types.ActiveStatus
     Plasmoid.icon: "dev.vaggos.wgtray"
     toolTipMainText: "WG Tray"
-    toolTipSubText: !bridge.ready ? "Status unavailable" : bridge.activeCount+" active tunnel(s)"
+    toolTipSubText: bridge.updateAvailable?"Update available · "+bridge.nextVersion:!bridge.ready ? "Status unavailable" : bridge.activeCount+" active tunnel(s)"
     hideOnWindowDeactivate: !bridge.busy && (!panelRef || !panelRef.keepOpen)
     property var panelRef: null
     property string pendingPage: ""
@@ -36,6 +36,13 @@ PlasmoidItem {
         implicitWidth: Kirigami.Units.iconSizes.medium
         implicitHeight: Kirigami.Units.iconSizes.medium
         Image { anchors.centerIn: parent; width: Math.min(parent.width,parent.height); height: width; source: bridge.logoUrl; fillMode: Image.PreserveAspectFit; smooth: true }
+        Rectangle {
+            visible:bridge.updateAvailable
+            width:Math.max(9,Math.ceil(Math.min(parent.width,parent.height)*0.54));height:width;radius:width/2
+            anchors.right:parent.right;anchors.bottom:parent.bottom
+            color:"#ffce48";border.color:"#191b22";border.width:1
+            Text { anchors.centerIn:parent;text:"!";color:"#201702";font.pixelSize:Math.max(8,Math.round(parent.width*0.83));font.bold:true }
+        }
         MouseArea { anchors.fill: parent; onClicked: tray.expanded=!tray.expanded }
     }
     fullRepresentation: Panel {

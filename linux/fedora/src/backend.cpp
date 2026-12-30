@@ -27,13 +27,15 @@
 #include <cstring>
 #include <net/if.h>
 namespace {constexpr int MaxConfig=256*1024; const QString Helper=QStringLiteral("/usr/libexec/wg-tray-helper"); bool valid(const QString& n){static const QRegularExpression re(QStringLiteral("\\A[A-Za-z0-9_][A-Za-z0-9_.+=-]{0,14}\\z"));return re.match(n).hasMatch();} QString local(const QString& p){QUrl u(p);return u.isLocalFile()?u.toLocalFile():p;} }
-Backend::Backend(QObject* p):QObject(p){QQmlEngine::setObjectOwnership(&m_geo,QQmlEngine::CppOwnership);m_clock.start();connect(this,&Backend::changed,this,&Backend::logoChanged);connect(this,&Backend::errorChanged,this,&Backend::logoChanged);m_scope.setProgram("/usr/bin/systemctl");m_scope.setStandardOutputFile(QProcess::nullDevice());m_scope.setStandardErrorFile(QProcess::nullDevice());m_scopeTimer.setSingleShot(true);connect(&m_scopeTimer,&QTimer::timeout,this,[this]{m_scope.kill();});connect(&m_scope,&QProcess::finished,this,[this](int c,QProcess::ExitStatus x){scopeFinished(c==0&&x==QProcess::NormalExit);});connect(&m_scope,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)scopeFinished(false);});m_seconds=qBound(2,QSettings("WG Tray","WG Tray").value("ui/refreshSeconds",5).toInt(),30);m_timer.setInterval(m_seconds*1000);connect(&m_timer,&QTimer::timeout,this,&Backend::refresh);m_debounce.setSingleShot(true);m_debounce.setInterval(180);connect(&m_debounce,&QTimer::timeout,this,&Backend::refresh);connect(&m_proc,&QProcess::finished,this,&Backend::finish);connect(&m_proc,&QProcess::started,this,[this]{if(!m_input.isEmpty())m_proc.write(m_input);m_input.clear();m_proc.closeWriteChannel();});connect(&m_proc,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)finish(-1,QProcess::CrashExit);});m_proc.setProgram(QStringLiteral("/usr/bin/pkexec"));m_proc.setProcessChannelMode(QProcess::SeparateChannels);m_proc.setStandardErrorFile(QProcess::nullDevice());m_fd=socket(AF_NETLINK,SOCK_RAW|SOCK_NONBLOCK|SOCK_CLOEXEC,NETLINK_ROUTE);if(m_fd>=0){sockaddr_nl a{};a.nl_family=AF_NETLINK;a.nl_groups=RTMGRP_LINK|RTMGRP_IPV4_ROUTE|RTMGRP_IPV6_ROUTE|RTMGRP_IPV4_IFADDR|RTMGRP_IPV6_IFADDR;if(bind(m_fd,reinterpret_cast<sockaddr*>(&a),sizeof a)==0){m_notifier=new QSocketNotifier(m_fd,QSocketNotifier::Read,this);connect(m_notifier,&QSocketNotifier::activated,this,[this]{networkEvent();});}else{close(m_fd);m_fd=-1;}}if(QFileInfo(QStringLiteral("/etc/wireguard")).isReadable())m_files.addPath(QStringLiteral("/etc/wireguard"));connect(&m_files,&QFileSystemWatcher::directoryChanged,this,[this]{queueRefresh();});QTimer::singleShot(0,this,&Backend::refresh);}
+Backend::Backend(QObject* p):QObject(p){QQmlEngine::setObjectOwnership(&m_geo,QQmlEngine::CppOwnership);m_clock.start();connect(this,&Backend::changed,this,&Backend::logoChanged);connect(this,&Backend::errorChanged,this,&Backend::logoChanged);m_scope.setProgram("/usr/bin/systemctl");m_scope.setStandardOutputFile(QProcess::nullDevice());m_scope.setStandardErrorFile(QProcess::nullDevice());m_scopeTimer.setSingleShot(true);connect(&m_scopeTimer,&QTimer::timeout,this,[this]{m_scope.kill();});connect(&m_scope,&QProcess::finished,this,[this](int c,QProcess::ExitStatus x){scopeFinished(c==0&&x==QProcess::NormalExit);});connect(&m_scope,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)scopeFinished(false);});m_seconds=qBound(2,QSettings("WG Tray","WG Tray").value("ui/refreshSeconds",5).toInt(),30);m_timer.setInterval(m_seconds*1000);connect(&m_timer,&QTimer::timeout,this,&Backend::refresh);m_debounce.setSingleShot(true);m_debounce.setInterval(180);connect(&m_debounce,&QTimer::timeout,this,&Backend::refresh);connect(&m_proc,&QProcess::finished,this,&Backend::finish);connect(&m_proc,&QProcess::started,this,[this]{if(!m_input.isEmpty())m_proc.write(m_input);m_input.clear();m_proc.closeWriteChannel();});connect(&m_proc,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)finish(-1,QProcess::CrashExit);});m_proc.setProgram(QStringLiteral("/usr/bin/pkexec"));m_proc.setProcessChannelMode(QProcess::SeparateChannels);m_proc.setStandardErrorFile(QProcess::nullDevice());m_fd=socket(AF_NETLINK,SOCK_RAW|SOCK_NONBLOCK|SOCK_CLOEXEC,NETLINK_ROUTE);if(m_fd>=0){sockaddr_nl a{};a.nl_family=AF_NETLINK;a.nl_groups=RTMGRP_LINK|RTMGRP_IPV4_ROUTE|RTMGRP_IPV6_ROUTE|RTMGRP_IPV4_IFADDR|RTMGRP_IPV6_IFADDR;if(bind(m_fd,reinterpret_cast<sockaddr*>(&a),sizeof a)==0){m_notifier=new QSocketNotifier(m_fd,QSocketNotifier::Read,this);connect(m_notifier,&QSocketNotifier::activated,this,[this]{networkEvent();});}else{close(m_fd);m_fd=-1;}}if(QFileInfo(QStringLiteral("/etc/wireguard")).isReadable())m_files.addPath(QStringLiteral("/etc/wireguard"));connect(&m_files,&QFileSystemWatcher::directoryChanged,this,[this]{queueRefresh();});QTimer::singleShot(0,this,&Backend::refresh);
+ m_updateTimer.setTimerType(Qt::VeryCoarseTimer);
+ m_updateTimer.setInterval(15*60*1000);
+ connect(&m_updateTimer,&QTimer::timeout,this,[this]{if(autoUpdates())checkUpdates(false);});
+ QTimer::singleShot(0,this,[this]{if(autoUpdates()){m_updateTimer.start();checkUpdates(false);}});
+}
 Backend::~Backend(){m_scope.disconnect(this);if(m_scope.state()!=QProcess::NotRunning){m_scope.kill();m_scope.waitForFinished(100);}if(m_notifier)m_notifier->setEnabled(false);if(m_fd>=0)close(m_fd);if(m_proc.state()!=QProcess::NotRunning){m_proc.disconnect(this);m_proc.kill();m_proc.waitForFinished(100);}}
 int Backend::activeCount()const{int n=0;for(const auto& v:m_profiles)if(v.toMap().value("active").toBool())++n;return n;}
 void Backend::setOpened(bool b){if(b==m_opened)return;m_opened=b;m_geo.setOpened(b);emit openedChanged();if(b){m_iconsLoaded=false;m_icons.clear();refresh();m_timer.start();
- QSettings prefs("WG Tray","WG Tray");
- const auto last=prefs.value("updates/last",0).toLongLong(),now=QDateTime::currentSecsSinceEpoch();
- if(autoUpdates() && (last>now || now-last>=86400))checkUpdates(false);
  }else m_timer.stop();}
 void Backend::setRefreshSeconds(int n){n=qBound(2,n,30);if(n==m_seconds)return;m_seconds=n;QSettings("WG Tray","WG Tray").setValue("ui/refreshSeconds",n);m_timer.setInterval(n*1000);emit refreshSecondsChanged();}
 void Backend::setError(const QString& x){if(x==m_error)return;m_error=x;emit errorChanged();}void Backend::setNotice(const QString& x){if(x==m_notice)return;m_notice=x;emit noticeChanged();}void Backend::clearMessage(){setError({});setNotice({});}
@@ -216,6 +218,31 @@ void Backend::doLaunchRoutedApp(const QString&name,const QString&id){
  if(m_busy||!m_ready||!p.value("active").toBool()||!p.value("appScopeReady").toBool()||p.value("routingUid").toString()!=QString::number(getuid())||!appstate::inode(getuid())||p.value("appScopeInode").toString()!=QString::number(appstate::inode(getuid()))||(mode!="apps-include"&&mode!="apps-bypass")){setError(tr("Application routing is not ready. Reconnect this profile in the current session."));return;}
  if(!selectedApps(name).contains(id)){setError(tr("Select and save this application first."));return;}
  for(const auto&a:desktopapps::scan())if(a.id==id&&a.reason.isEmpty()){
+  if(a.source=="Flatpak"){
+   auto *proc=new QProcess(this);
+   auto *timer=new QTimer(proc);
+   timer->setSingleShot(true);
+   connect(timer,&QTimer::timeout,proc,&QProcess::kill);
+   auto finishLaunch=[this,proc,timer](bool ok){
+    timer->stop();m_flatLaunching=false;emit busyChanged();
+    auto reason=QString::fromUtf8(proc->readAllStandardOutput()).trimmed().left(220);
+    proc->deleteLater();
+    if(ok)setNotice(tr("Flatpak launched in the verified routing group."));
+    else setError(reason.isEmpty()?tr("Could not verify the Flatpak launch. Check the user session."):reason);
+    queueRefresh();
+   };
+   connect(proc,&QProcess::errorOccurred,this,[finishLaunch](QProcess::ProcessError e){
+    if(e==QProcess::FailedToStart)finishLaunch(false);
+   });
+   connect(proc,&QProcess::finished,this,[finishLaunch](int code,QProcess::ExitStatus status){
+    finishLaunch(code==0&&status==QProcess::NormalExit);
+   });
+   clearMessage();m_flatLaunching=true;emit busyChanged();
+   auto args=a.args;args<<name<<mode<<p.value("revision").toString()<<p.value("appScopeInode").toString();
+   timer->start(55000);
+   proc->start(a.exe,args);
+   return;
+  }
   QStringList args{"--user","--scope","--quiet","--slice=wgtrayapps.slice","--",a.exe};args+=a.args;
   if(QProcess::startDetached("/usr/bin/systemd-run",args))setNotice(tr("Launch requested for %1. Close any existing instance first.").arg(a.name));else setError(tr("Could not launch the application routing scope."));return;
  }
@@ -227,11 +254,12 @@ bool Backend::autoUpdates()const{
 }
 void Backend::setAutoUpdates(bool enabled){
  QSettings("WG Tray","WG Tray").setValue("updates/automatic",enabled);
+ if(enabled){m_updateTimer.start();checkUpdates(false);}else m_updateTimer.stop();
  emit updateChanged();
 }
 void Backend::checkUpdates(bool download){
- if(m_checkingUpdates||m_updateStage=="installed"||(download&&(m_nextVersion.isEmpty()||m_busy)))return;
- if(!download)QSettings("WG Tray","WG Tray").setValue("updates/last",QDateTime::currentSecsSinceEpoch());
+ if(m_checkingUpdates||m_updateStage=="installed"||(download&&(m_nextVersion.isEmpty()||busy())))return;
+ if(autoUpdates())m_updateTimer.start();
  auto *job=new QProcess(this);
  auto *timeout=new QTimer(job);
  QStringList args;

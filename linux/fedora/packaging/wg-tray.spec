@@ -1,5 +1,5 @@
 Name:           wg-tray
-Version:        0.5.1
+Version:        0.5.2
 Release:        1%{?dist}
 Summary:        Independent native Plasma frontend for wg-quick
 License:        MIT
@@ -45,6 +45,7 @@ fi
 %{_libexecdir}/wg-tray-helper
 %{_datadir}/wg-tray/release-public.pem
 %{_libexecdir}/wg-tray-update-check
+%{_libexecdir}/wg-tray-flatpak
 %{_libexecdir}/wg-tray-route-hook
 %{_libexecdir}/wg-tray-network-hook
 %{_prefix}/lib/systemd/user/wgtrayapps.slice
@@ -53,6 +54,8 @@ fi
 %{_datadir}/polkit-1/actions/dev.vaggos.wgtray.policy
 %{_datadir}/icons/hicolor/scalable/apps/dev.vaggos.wgtray.svg
 %changelog
+* Thu Dec 31 2026 WG Tray contributors - 0.5.2-1
+- Add a gated Flatpak launcher and tray update indicators.
 * Wed Dec 30 2026 WG Tray contributors - 0.5.1-1
 - Install signed feed updates from the tray.
 * Wed Dec 30 2026 WG Tray contributors - 0.5.0-1

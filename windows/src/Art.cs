@@ -17,9 +17,19 @@ namespace WGTray {
     g.DrawLines(pen,new[]{new Point(12,9),new Point(9,6),new Point(4,11),new Point(13,20),new Point(25,11),new Point(20,6),new Point(15,11),new Point(27,20),new Point(36,11),new Point(31,6),new Point(28,9)});
    }g.Restore(s);
   }
-  public static Bitmap Logo(int n,Color c){
+  public static void UpdateBadge(Graphics g,float x,float y,float size){
+   var saved=g.Save();g.TranslateTransform(x,y);g.ScaleTransform(size/24f,size/24f);
+   g.SmoothingMode=SmoothingMode.AntiAlias;
+   using(var fill=new SolidBrush(Color.FromArgb(255,206,72)))
+   using(var edge=new Pen(Color.FromArgb(20,24,32),1.5f)){
+    g.FillEllipse(fill,1,1,22,22);g.DrawEllipse(edge,1,1,22,22);
+    g.FillRectangle(Brushes.Black,10,4,4,10);g.FillEllipse(Brushes.Black,10,16,4,4);
+   }
+   g.Restore(saved);
+  }
+  public static Bitmap Logo(int n,Color c,bool update=false){
    var b=new Bitmap(n,n,PixelFormat.Format32bppArgb);
-   using(var g=Graphics.FromImage(b)){g.Clear(Color.Transparent);Mark(g,c,0,n*.17f,n);}return b;
+   using(var g=Graphics.FromImage(b)){g.Clear(Color.Transparent);Mark(g,c,0,n*.17f,n);if(update)UpdateBadge(g,n*.4f,n*.4f,n*.6f);}return b;
   }
   public static GraphicsPath Round(RectangleF r,float radius){
    var p=new GraphicsPath();float d=Math.Min(Math.Min(r.Width,r.Height),radius*2);

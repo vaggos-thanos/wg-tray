@@ -1,10 +1,10 @@
-# WG Tray 0.5.1 · Windows x64
+# WG Tray 0.5.2 · Windows x64
 
-Run WG-Tray-0.5.1-Setup-x64.exe normally on Windows 10/11 x64. No extraction, SDK, NSIS installation or compiler is required for end users. This is a precompiled, unsigned test release. Verify the SHA-256 against the release you trust. Do not disable SmartScreen, UAC, driver signing or managed execution policies. Windows PowerShell 5.1 and permission to run local scripts are required. The installer uses a 32-bit NSIS bootstrap to launch the native 64-bit wizard.
+Run WG-Tray-0.5.2-Setup-x64.exe normally on Windows 10/11 x64. No extraction, SDK, NSIS installation or compiler is required for end users. This is a precompiled, unsigned test release. Verify the SHA-256 against the release you trust. Do not disable SmartScreen, UAC, driver signing or managed execution policies. Windows PowerShell 5.1 and permission to run local scripts are required. The installer uses a 32-bit NSIS bootstrap to launch the native 64-bit wizard.
 
-## 0.5.1 · In-app upgrades
+## 0.5.2 · In-app upgrades
 
-After installing 0.5.1, use **Settings → Update WG Tray → Download & install** when a newer stable release is available. The tray rechecks the signed release, digest, installer identity and version. Setup tests the candidate and checks the existing dependencies. Approve UAC. The old tray then exits, setup replaces and verifies the program files, and the new tray opens the result page. Your sign-in preferences are kept. For repair or missing dependencies use the standalone wizard.
+From 0.5.1 use **Settings → Update WG Tray → Download & install** once. Starting with 0.5.2, the tray checks at startup and every 15 minutes even when hidden, unless disabled in Settings. Look for a yellow **!** and click **Update** on the home screen to install a newer stable release. The tray rechecks the signed release, digest, installer identity and version. Setup tests the candidate and checks the existing dependencies. Approve UAC. The old tray then exits, setup replaces and verifies the program files, and the new tray opens the result page. Your sign-in preferences are kept. For repair or missing dependencies use the standalone wizard.
 
 ## 0.5.0 · Traffic and reconnect
 
