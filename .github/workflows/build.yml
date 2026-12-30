@@ -1,0 +1,74 @@
+name: Build WG Tray
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Test and build x64 setup
+        shell: powershell
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE) {throw 'NSIS install failed'}
+          }
+          $env:Path = "${env:ProgramFiles(x86)}\NSIS;$env:Path"
+          .\windows\Build.ps1
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: windows
+          path: windows/dist/WG-Tray-*-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 7
+  mint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build and verify Mint 22 package
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qt6-base-dev qt6-declarative-dev dpkg-dev
+          ./linux/mint/build-deb.sh
+          mkdir out
+          cp linux/mint/dist/*.deb out/
+          dpkg-deb --info out/*.deb
+          v=$(dpkg-deb -f out/*.deb Version)
+          git archive --prefix="wg-tray-mint-$v/" --format=tar.gz -o "out/wg-tray-mint-$v.tar.gz" HEAD:linux/mint
+          python3 release/test-feed.py release/wg-tray-update-check linux/*/tools/wg-tray-update-check
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: mint
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+  fedora:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build and verify Fedora 44 package
+        run: |
+          mkdir out
+          v=$(awk '/^Version:/{print $2}' linux/fedora/packaging/wg-tray.spec)
+          git archive --prefix="wg-tray-$v/" --format=tar.gz -o "out/wg-tray-$v.tar.gz" HEAD:linux/fedora
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" registry.fedoraproject.org/fedora:44 bash /src/release/fedora-build.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: fedora
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
