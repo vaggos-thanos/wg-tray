@@ -38,7 +38,7 @@ namespace WGTray {
    rowCount=Math.Max(1,Math.Min(6,(room-appHeight-footer)/42));
    height=page=="home"?225+Math.Min(capacity,Math.Max(1,rows.Count))*66:
     page=="settings"?492:page=="routing"?(mode=="original"?304:Core.IsApps(mode)?appHeight+rowCount*42:410):
-    page=="conflict"?375:page=="update"?379:410;
+    page=="conflict"?375:page=="update"?436:410;
    if(page=="routing"){
     search.Visible=Core.IsApps(mode);rules.Visible=mode.StartsWith("networks");
     if(Core.IsApps(mode))Field(search,18,181,245,35);
@@ -174,7 +174,7 @@ namespace WGTray {
     if(geoOn)RequestIP(true);else location.Pause();Invalidate();
    },geoOn);
    ui.Text("Location from ip-api.com over HTTP",21,220,319,30,13,ui.Muted);
-   Entry("Sync WireGuard",254,SyncProfiles);Entry("Import .conf or ZIP",307,Import);Entry("Update WG Tray",360,()=>Go("update"),null,"v0.4.4");
+   Entry("Sync WireGuard",254,SyncProfiles);Entry("Import .conf or ZIP",307,Import);Entry("Update WG Tray",360,()=>{Go("update");FillRelease();},null,available==null?"v0.4.5":"New");
    Button("Quit tray · keep tunnels",437,Quit);
   }
   void ProfilePage(){

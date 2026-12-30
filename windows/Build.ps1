@@ -5,7 +5,7 @@ if(!(Test-Path $csc)){throw '.NET Framework 4.8 / Windows x64 compiler required'
 New-Item -ItemType Directory -Force dist|Out-Null
 foreach($f in @('dist\CoreTests.exe','dist\WGTray.exe')){if(Test-Path -LiteralPath $f){Remove-Item -LiteralPath $f -Force}}
 $refs=@('/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.ServiceProcess.dll','/r:System.Web.Extensions.dll','/r:System.Security.dll','/r:System.Net.Http.dll','/r:System.IO.Compression.dll')
-& $csc /nologo /codepage:65001 /langversion:5 /target:exe /platform:x64 /optimize+ /out:dist\CoreTests.exe @refs src\Core.cs src\Logic.cs src\ProfileImport.cs src\AdminResult.cs src\AppEdit.cs tests\AppEditTests.cs tests\CoreTests.cs
+& $csc /nologo /codepage:65001 /langversion:5 /target:exe /platform:x64 /optimize+ /out:dist\CoreTests.exe @refs src\Core.cs src\Feed.cs src\Logic.cs src\ProfileImport.cs src\AdminResult.cs src\AppEdit.cs tests\AppEditTests.cs tests\CoreTests.cs
 if($LASTEXITCODE){throw 'Core test build failed'}
 & .\dist\CoreTests.exe
 if($LASTEXITCODE){throw 'Core tests failed'}

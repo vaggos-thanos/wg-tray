@@ -9,6 +9,24 @@ class CoreTests{
  static void Check(bool v){n++;if(!v)throw new Exception("Check "+n+" failed");}
  static void Reject(Action a){try{a();}catch{Check(true);return;}Check(false);}
  static int Main(){
+  using(var rsa=new System.Security.Cryptography.RSACryptoServiceProvider(2048)){
+   rsa.PersistKeyInCsp=false;
+   var k=rsa.ExportParameters(false);
+   string name="WG-Tray-0.4.6-Setup-x64.exe";
+   var item=new Feed.Item{name=name,url="https://github.com/vaggos-thanos/wg-tray/releases/download/v0.4.6/"+name,sha256=new string('a',64)};
+   var m=new Feed.Document{product="wg-tray",channel="stable",schema=1,version="0.4.6",issued=1000,expires=2000,assets=new Dictionary<string,Feed.Item>{{"windows",item}}};
+   Func<byte[]> signed=()=>{
+    var js=new System.Web.Script.Serialization.JavaScriptSerializer();
+    var data=System.Text.Encoding.UTF8.GetBytes(js.Serialize(m));
+    return System.Text.Encoding.UTF8.GetBytes(js.Serialize(new Feed.Envelope{payload=Convert.ToBase64String(data),signature=Convert.ToBase64String(rsa.SignData(data,"SHA256"))}));
+   };
+   var envelope=signed();
+   Check(Feed.Parse(envelope,k,1100).Version=="0.4.6");
+   Reject(()=>Feed.Parse(envelope,k,2000));
+   Reject(()=>Feed.Parse(envelope,k,100));
+   envelope[40]^=1; Reject(()=>Feed.Parse(envelope,k,1100));
+   item.url="https://example.com/"+name;Reject(()=>Feed.Parse(signed(),k,1100));
+  }
  string b="[Interface]\nPrivateKey = test\nAddress = 10.1.0.2/32\n[Peer]\nPublicKey = test\nAllowedIPs = 0.0.0.0/0, ::/0\n";
  Check(Core.Transform(b,"original","",null)==b);
  string a=Core.Transform(b,"networks-include","10.3.0.0/16,2001:db8::/32",null);

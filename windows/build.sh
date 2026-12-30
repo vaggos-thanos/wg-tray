@@ -9,7 +9,7 @@ mono dist/Preview.exe
 : "${NET48_REF:?Set NET48_REF to Microsoft.NETFramework.ReferenceAssemblies.net48/build/.NETFramework/v4.8}"
 : "${CECIL:?Set CECIL to Mono.Cecil.dll 0.11.x}"
 refs=(-noconfig -nostdlib -langversion:5 -r:"$NET48_REF"/{mscorlib,System,System.Core,System.Drawing,System.Windows.Forms,System.ServiceProcess,System.Security,System.Net.Http,System.IO.Compression,System.Web.Extensions}.dll)
-mcs "${refs[@]}" -out:dist/CoreTests.exe src/Core.cs src/Logic.cs src/ProfileImport.cs src/AdminResult.cs src/AppEdit.cs tests/AppEditTests.cs tests/CoreTests.cs
+mcs "${refs[@]}" -out:dist/CoreTests.exe src/Core.cs src/Feed.cs src/Logic.cs src/ProfileImport.cs src/AdminResult.cs src/AppEdit.cs tests/AppEditTests.cs tests/CoreTests.cs
 mono dist/CoreTests.exe
 mcs "${refs[@]}" -platform:x64 -target:winexe -optimize+ -win32icon:WGTray.ico -out:dist/WGTray.exe src/*.cs
 mcs -r:"$CECIL" tests/ReferenceAudit.cs -out:dist/Audit.exe

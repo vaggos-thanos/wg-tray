@@ -1,11 +1,11 @@
 #!/usr/bin/python3 -I
-"""On-demand, non-root update check. Never execute a download."""
+"""Non-root update check. Never execute a download."""
 import base64, hashlib, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
-CURRENT="0.4.4"
+CURRENT="0.4.5"
 CHANNEL=Path("/etc/wg-tray")
 TARGET="fedora"
 LIMIT=16*1024*1024
@@ -35,8 +35,9 @@ def version(v):
     return tuple(map(int,v.split(".")))
 
 def check(channel,target,download=None):
-    feed=(channel/"feed-url").read_text().strip()
-    key=channel/"release-public.pem"
+    custom=(channel/"feed-url").exists() or (channel/"release-public.pem").exists()
+    feed=(channel/"feed-url").read_text().strip() if custom else "https://updates.vaggos.dev/stable.json"
+    key=channel/"release-public.pem" if custom else Path("/usr/share/wg-tray/release-public.pem")
     envelope=json.loads(fetch(feed,65536))
     payload=base64.b64decode(envelope["payload"],validate=True)
     signature=base64.b64decode(envelope["signature"],validate=True)
@@ -53,8 +54,13 @@ def check(channel,target,download=None):
     v=manifest["version"]
     if version(v)<=version(CURRENT):
         return {"message":"No newer release in the signed feed."}
-    asset=manifest["assets"][target]
-    filename=("wg-tray-mint-" if target=="mint" else "wg-tray-")+v+".tar.gz"
+    if custom:
+        asset=manifest["assets"][target]
+        filename=("wg-tray-mint-" if target=="mint" else "wg-tray-")+v+".tar.gz"
+    else:
+        asset=manifest["assets"]["deb" if target=="mint" else "rpm"]
+        filename=f"wg-tray-mint_{v}_amd64.deb" if target=="mint" else f"wg-tray-{v}.fc44.x86_64.rpm"
+        require(asset["url"]==f"https://github.com/vaggos-thanos/wg-tray/releases/download/v{v}/{filename}")
     require(asset["name"]==filename and re.fullmatch("[0-9a-f]{64}",asset["sha256"]))
     location=url(asset["url"])
     if download is None:
@@ -75,10 +81,7 @@ def check(channel,target,download=None):
 if __name__=="__main__":
     try:
         require(len(sys.argv) in (1,3) and os.geteuid()!=0)
-        if not (CHANNEL/"feed-url").is_file() or not (CHANNEL/"release-public.pem").is_file():
-            result={"message":"No update channel configured. See the release kit."}
-        else:
-            result=check(CHANNEL,TARGET,(Path(sys.argv[1]),sys.argv[2]) if len(sys.argv)==3 else None)
+        result=check(CHANNEL,TARGET,(Path(sys.argv[1]),sys.argv[2]) if len(sys.argv)==3 else None)
     except FileExistsError:
         result={"message":"File already exists. Move it before downloading again."}
     except Exception:

@@ -11,8 +11,8 @@ using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-[assembly:System.Reflection.AssemblyVersion("0.4.4.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.4.4.0")]
+[assembly:System.Reflection.AssemblyVersion("0.4.5.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.4.5.0")]
 [assembly:System.Reflection.AssemblyProduct("WG Tray")]
 [assembly:System.Reflection.AssemblyTitle("WG Tray")]
 [assembly:System.Reflection.AssemblyCompany("WG Tray contributors")]
@@ -181,7 +181,7 @@ namespace WGTray {
   }
   void OpenPanel(){
    screen=Screen.FromPoint(Cursor.Position).WorkingArea;
-   Go("home");Show();Activate();Post(async()=>await Inspect(false));
+   Go("home");Show();Activate();CheckFeed(false);Post(async()=>await Inspect(false));
   }
   void RequestIP(bool now){
    if(!geoOn)return;

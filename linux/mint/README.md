@@ -1,4 +1,4 @@
-# WG Tray 0.4.4 · Linux
+# WG Tray 0.4.5 · Linux
 
 Native low-resource WireGuard frontend. Fedora KDE Plasma 6 and Linux Mint 22.x amd64 share the same routing and IP-detection implementation. Existing profiles remain in /etc/wireguard, with root-only permissions.
 
@@ -10,7 +10,7 @@ Extract the appropriate archive and run `./install.sh` as your ordinary desktop 
 - Choose an existing Apps tunnel and open Routing. Change the selected native programs, then use Apply apps or Apply + run. The latter saves the whole selection and starts the chosen program. The user list changes without stopping wg-quick, rewriting /etc/wireguard or disabling login startup. An empty list here means no selected launches, not a change to the routing mode. In Bypass mode unselected traffic is still subject to the original VPN routes.
 - Fully close an existing app before launching it from the editor. Reopen removed apps normally. Running processes and existing sockets stay in their current routing group. Changing routing mode, Include/Bypass direction, networks or root configuration still requires a disconnected tunnel. Flatpak and Snap are still excluded from scoped launch.
 - Dynamic WG Tray logo with idle, active, unknown and error states. Settings and routing have dedicated views. The previous optional icon download is no longer needed.
-- Optional Settings > Check updates uses /etc/wg-tray/feed-url and /etc/wg-tray/release-public.pem configured through the separate owner release kit. There is no default live feed, telemetry or periodic update polling. The checker verifies the manifest signature, lifetime, platform, version and file digest before saving the source archive. Installation is manual with ./install.sh. No downloaded code runs automatically.
+- Version 0.4.5 checks the signed feed at https://updates.vaggos.dev/stable.json when the popup opens, at most once a day. Disable this in Settings. Download verifies the package before saving it. Install it through your package manager. Existing custom channels under /etc/wg-tray continue to download source archives.
 
 ## Features from 0.3.0
 - App inventory searches standard desktop entries plus both standard user/system Flatpak export locations. Stremio Flatpak is listed when its exported desktop entry is installed; app names, source and real theme/exported icons are visible. Search by app name, desktop ID or source.

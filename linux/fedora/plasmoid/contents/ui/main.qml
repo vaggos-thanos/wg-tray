@@ -106,7 +106,7 @@ PlasmoidItem {
                     Image { Layout.preferredWidth: 44; Layout.preferredHeight: 44; source: backend.logoUrl; fillMode: Image.PreserveAspectFit }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 2
-                        PC.Label { text: "WG Tray"; font.pixelSize: 21; font.bold: true }
+                        PC.Label { text: backend.updateAvailable ? "WG Tray · Update" : "WG Tray"; font.pixelSize: 19; font.bold: true }
                         RowLayout {
                             spacing: 6
                             Rectangle { width: 8; height: 8; radius: 4; color: !backend.ready ? root.amber : backend.activeCount ? root.green : root.muted }
@@ -280,11 +280,12 @@ PlasmoidItem {
                     PC.Label { text: "Settings"; font.bold: true }
                     RowLayout {
                         Layout.fillWidth: true
-                        QQC.Label { text: "WG Tray 0.4.4"; Layout.fillWidth: true }
+                        QQC.Label { text: "WG Tray 0.4.5"; Layout.fillWidth: true }
                         QQC.Button { text: "Check updates"; enabled: !backend.checkingUpdates; onClicked: backend.checkUpdates(false) }
                         QQC.Button { text: "Download"; visible: backend.updateAvailable; enabled: !backend.checkingUpdates; onClicked: backend.checkUpdates(true) }
                     }
                     QQC.Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: backend.updateMessage; visible: text.length>0; wrapMode: Text.WrapAnywhere; font.pixelSize: 12 }
+                    QQC.CheckBox { text: "Check for updates daily on open"; checked: backend.autoUpdates; onToggled: backend.autoUpdates=checked }
 
                     RowLayout { Layout.fillWidth: true; PC.Label { Layout.fillWidth: true; text: "Public IP and country" } PC.Switch { checked: backend.location.enabled; onToggled: backend.location.enabled=checked } }
                     PC.Label { Layout.fillWidth: true; text: "Public IP lookup uses ip-api.com over HTTP. The provider sees your egress IP; location is approximate and does not prove VPN protection. Refreshes on tunnel changes and every 60 s while open."; wrapMode: Text.Wrap; opacity: 0.8; font.pixelSize: 11 }
@@ -294,7 +295,7 @@ PlasmoidItem {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    PC.Label { Layout.fillWidth: true; text: backend.busy?"Working…":"wg-quick · v0.4.4"; opacity: 0.6; font.pixelSize: 11 }
+                    PC.Label { Layout.fillWidth: true; text: backend.busy?"Working…":"wg-quick · v0.4.5"; opacity: 0.6; font.pixelSize: 11 }
                 }
             }
         }

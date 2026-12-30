@@ -29,7 +29,11 @@ namespace {constexpr int MaxConfig=256*1024; const QString Helper=QStringLiteral
 Backend::Backend(QObject* p):QObject(p){QQmlEngine::setObjectOwnership(&m_geo,QQmlEngine::CppOwnership);m_clock.start();connect(this,&Backend::changed,this,&Backend::logoChanged);connect(this,&Backend::errorChanged,this,&Backend::logoChanged);m_scope.setProgram("/usr/bin/systemctl");m_scope.setStandardOutputFile(QProcess::nullDevice());m_scope.setStandardErrorFile(QProcess::nullDevice());m_scopeTimer.setSingleShot(true);connect(&m_scopeTimer,&QTimer::timeout,this,[this]{m_scope.kill();});connect(&m_scope,&QProcess::finished,this,[this](int c,QProcess::ExitStatus x){scopeFinished(c==0&&x==QProcess::NormalExit);});connect(&m_scope,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)scopeFinished(false);});m_timer.setInterval(m_seconds*1000);connect(&m_timer,&QTimer::timeout,this,&Backend::refresh);m_debounce.setSingleShot(true);m_debounce.setInterval(180);connect(&m_debounce,&QTimer::timeout,this,&Backend::refresh);connect(&m_proc,&QProcess::finished,this,&Backend::finish);connect(&m_proc,&QProcess::started,this,[this]{if(!m_input.isEmpty())m_proc.write(m_input);m_input.clear();m_proc.closeWriteChannel();});connect(&m_proc,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)finish(-1,QProcess::CrashExit);});m_proc.setProgram(QStringLiteral("/usr/bin/pkexec"));m_proc.setProcessChannelMode(QProcess::SeparateChannels);m_proc.setStandardErrorFile(QProcess::nullDevice());m_fd=socket(AF_NETLINK,SOCK_RAW|SOCK_NONBLOCK|SOCK_CLOEXEC,NETLINK_ROUTE);if(m_fd>=0){sockaddr_nl a{};a.nl_family=AF_NETLINK;a.nl_groups=RTMGRP_LINK|RTMGRP_IPV4_ROUTE|RTMGRP_IPV6_ROUTE|RTMGRP_IPV4_IFADDR|RTMGRP_IPV6_IFADDR;if(bind(m_fd,reinterpret_cast<sockaddr*>(&a),sizeof a)==0){m_notifier=new QSocketNotifier(m_fd,QSocketNotifier::Read,this);connect(m_notifier,&QSocketNotifier::activated,this,[this]{networkEvent();});}else{close(m_fd);m_fd=-1;}}if(QFileInfo(QStringLiteral("/etc/wireguard")).isReadable())m_files.addPath(QStringLiteral("/etc/wireguard"));connect(&m_files,&QFileSystemWatcher::directoryChanged,this,[this]{queueRefresh();});QTimer::singleShot(0,this,&Backend::refresh);}
 Backend::~Backend(){m_scope.disconnect(this);if(m_scope.state()!=QProcess::NotRunning){m_scope.kill();m_scope.waitForFinished(100);}if(m_notifier)m_notifier->setEnabled(false);if(m_fd>=0)close(m_fd);if(m_proc.state()!=QProcess::NotRunning){m_proc.disconnect(this);m_proc.kill();m_proc.waitForFinished(100);}}
 int Backend::activeCount()const{int n=0;for(const auto& v:m_profiles)if(v.toMap().value("active").toBool())++n;return n;}
-void Backend::setOpened(bool b){if(b==m_opened)return;m_opened=b;m_geo.setOpened(b);emit openedChanged();if(b){refresh();m_timer.start();}else m_timer.stop();}
+void Backend::setOpened(bool b){if(b==m_opened)return;m_opened=b;m_geo.setOpened(b);emit openedChanged();if(b){refresh();m_timer.start();
+ QSettings prefs("WG Tray","WG Tray");
+ const auto last=prefs.value("updates/last",0).toLongLong(),now=QDateTime::currentSecsSinceEpoch();
+ if(autoUpdates() && (last>now || now-last>=86400))checkUpdates(false);
+ }else m_timer.stop();}
 void Backend::setRefreshSeconds(int n){n=qBound(2,n,30);if(n==m_seconds)return;m_seconds=n;m_timer.setInterval(n*1000);emit refreshSecondsChanged();}
 void Backend::setError(const QString& x){if(x==m_error)return;m_error=x;emit errorChanged();}void Backend::setNotice(const QString& x){if(x==m_notice)return;m_notice=x;emit noticeChanged();}void Backend::clearMessage(){setError({});setNotice({});}
 void Backend::queueRefresh(){if(m_busy){m_pending=true;return;}m_debounce.start();}
@@ -165,8 +169,16 @@ void Backend::doLaunchRoutedApp(const QString&name,const QString&id){
  setError(tr("Application no longer available or uses unsupported activation."));
 }
 
+bool Backend::autoUpdates()const{
+ return QSettings("WG Tray","WG Tray").value("updates/automatic",true).toBool();
+}
+void Backend::setAutoUpdates(bool enabled){
+ QSettings("WG Tray","WG Tray").setValue("updates/automatic",enabled);
+ emit updateChanged();
+}
 void Backend::checkUpdates(bool download){
  if(m_checkingUpdates || (download && m_nextVersion.isEmpty()))return;
+ if(!download)QSettings("WG Tray","WG Tray").setValue("updates/last",QDateTime::currentSecsSinceEpoch());
  auto *job=new QProcess(this);
  auto *timeout=new QTimer(job);
  QStringList args;

@@ -60,7 +60,7 @@ function Write-Arp {
  if(!(Test-Path -LiteralPath $arp)){New-Item -Path $arp -Force | Out-Null}
  $exe=Join-Path $target 'WGTray.exe'; $uninstaller=Join-Path $target 'Uninstall.ps1'
  $powerShell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
- $values=@{DisplayName='WG Tray';DisplayVersion='0.4.4';Publisher='WG Tray contributors';InstallLocation=$target;DisplayIcon=$exe;UninstallString=('"'+$powerShell+'" -NoLogo -NoProfile -STA -ExecutionPolicy RemoteSigned -File "'+$uninstaller+'"')}
+ $values=@{DisplayName='WG Tray';DisplayVersion='0.4.5';Publisher='WG Tray contributors';InstallLocation=$target;DisplayIcon=$exe;UninstallString=('"'+$powerShell+'" -NoLogo -NoProfile -STA -ExecutionPolicy RemoteSigned -File "'+$uninstaller+'"')}
  foreach($key in $values.Keys){New-ItemProperty -LiteralPath $arp -Name $key -Value $values[$key] -PropertyType String -Force | Out-Null}
  foreach($key in @('NoModify','NoRepair')){New-ItemProperty -LiteralPath $arp -Name $key -Value 1 -PropertyType DWord -Force | Out-Null}
 }
@@ -103,7 +103,7 @@ try {
  if($arpExisted -and ((Get-ItemProperty -LiteralPath $arp).InstallLocation -ne $target)){throw 'WG Tray uninstall key already belongs to another installation.'}
  if($arpExisted){
   $oldDisplay=(Get-ItemProperty -LiteralPath $arp).DisplayVersion
-  if($oldDisplay -and [version]$oldDisplay -gt [version]'0.4.4'){throw 'Downgrade blocked.'}
+  if($oldDisplay -and [version]$oldDisplay -gt [version]'0.4.5'){throw 'Downgrade blocked.'}
  }
  # Stage and verify copied bytes in an administrator-protected directory.
  $stage=Join-Path $target ('.setup-'+[Guid]::NewGuid().ToString('N'))

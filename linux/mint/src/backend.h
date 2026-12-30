@@ -12,6 +12,7 @@
 #include "geolookup.h"
 class Backend : public QObject {
  Q_OBJECT
+ Q_PROPERTY(bool autoUpdates READ autoUpdates WRITE setAutoUpdates NOTIFY updateChanged)
  Q_PROPERTY(QString updateMessage READ updateMessage NOTIFY updateChanged)
  Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY updateChanged)
  Q_PROPERTY(bool updateAvailable READ updateAvailable NOTIFY updateChanged)
@@ -29,6 +30,8 @@ public:
  explicit Backend(QObject* parent=nullptr); ~Backend() override;
  QObject* location(){return &m_geo;}
  QUrl logoUrl() const;
+ bool autoUpdates()const;
+ void setAutoUpdates(bool enabled);
  QString updateMessage()const{return m_updateMessage;}
  bool checkingUpdates()const{return m_checkingUpdates;}
  bool updateAvailable()const{return !m_nextVersion.isEmpty();}

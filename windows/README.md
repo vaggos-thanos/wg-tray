@@ -1,6 +1,10 @@
-# WG Tray 0.4.4 · Windows x64
+# WG Tray 0.4.5 · Windows x64
 
-Run WG-Tray-0.4.4-Setup-x64.exe normally on Windows 10/11 x64. No extraction, SDK, NSIS installation or compiler is required for end users. This is a precompiled, unsigned test release. Verify the SHA-256 against the release you trust. Do not disable SmartScreen, UAC, driver signing or managed execution policies. Windows PowerShell 5.1 and permission to run local scripts are required. The installer uses a 32-bit NSIS bootstrap to launch the native 64-bit wizard.
+Run WG-Tray-0.4.5-Setup-x64.exe normally on Windows 10/11 x64. No extraction, SDK, NSIS installation or compiler is required for end users. This is a precompiled, unsigned test release. Verify the SHA-256 against the release you trust. Do not disable SmartScreen, UAC, driver signing or managed execution policies. Windows PowerShell 5.1 and permission to run local scripts are required. The installer uses a 32-bit NSIS bootstrap to launch the native 64-bit wizard.
+
+## 0.4.5 · Signed update discovery
+
+Opening the popup checks https://updates.vaggos.dev/stable.json at most once per day. Settings → Update WG Tray lets you disable this, check now or review a newer installer. A valid RSA signature, unexpired metadata and an exact versioned GitHub URL are required for automatic discovery. WG Tray verifies SHA-256 before launching setup on your click. Windows may show an unknown publisher because the installer itself has no Authenticode signature.
 
 ## 0.4.4 · Edit an active app tunnel
 
