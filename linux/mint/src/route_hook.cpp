@@ -46,9 +46,18 @@ void installRules(const string&name,const string&mode,unsigned uid){
    rules+="add table "+t+"\n";
    rules+="add chain "+t+" classify { type route hook output priority mangle; policy accept; }\n";
    rules+="add rule "+t+" classify socket cgroupv2 level 4 \""+appstate::path(uid)+"\" meta mark 0 meta mark set "+appstate::Mark+"\n";
-   // Do not leak a marked include packet to a different interface; local stub/DNS is not scoped.
-   rules+="add chain "+t+" verify { type filter hook output priority filter; policy accept; }\n";
-   rules+="add rule "+t+" verify meta mark "+appstate::Mark+" oifname "+(mode=="apps-include"?string("!= { \"")+name+"\", \"lo\" }":string("\"")+name+"\"")+" drop\n";
+   // OUTPUT still exposes the interface from the first route lookup.
+   // Check the final egress after rerouting. Keep the reject policy rule.
+   const string tunnel="\""+name+"\"";
+   const string others="!= { "+tunnel+", \"lo\" }";
+   const bool include=mode=="apps-include";
+   const string marked=string(" meta mark ")+appstate::Mark+" oifname ";
+   rules+="add chain "+t+" verify { type filter hook postrouting priority filter; policy accept; }\n";
+   rules+="add rule "+t+" verify"+marked+(include?others:tunnel)+" counter drop\n";
+   // A local TCP socket may already have the first route's source address.
+   // Translate only WG Tray's marked traffic on the intended egress.
+   rules+="add chain "+t+" app_snat { type nat hook postrouting priority srcnat - 1; policy accept; }\n";
+   rules+="add rule "+t+" app_snat"+marked+(include?tunnel:others)+" counter masquerade\n";
   }
   char tmp[]="/run/wgtray-nft-XXXXXX";Fd f(mkstemp(tmp));if(f.n<0)fail("Cannot create nft transaction");
   try{writeFd(f.n,rules);must(NFT,{"-c","-f",tmp},"nftables cgroup match is unsupported or conflicts with current rules");must(NFT,{"-f",tmp},"Cannot install application classifier");unlink(tmp);}catch(...){unlink(tmp);throw;}

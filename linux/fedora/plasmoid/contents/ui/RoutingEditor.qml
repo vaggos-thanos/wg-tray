@@ -34,6 +34,9 @@ ColumnLayout {
     property bool appsLoaded: false
     readonly property bool locked: !profile || profile.active || controller.busy
     readonly property bool isApps: kind === "apps"
+    readonly property bool needsDnsChoice: isApps && !listOnly && !!profile && profile.hasProfileDns===true
+    property bool acceptSystemDns: false
+    onNeedsDnsChoiceChanged: acceptSystemDns=false
     readonly property var filtered: installed.filter(function(a) {
         return (a.name+" "+a.id+" "+a.source).toLowerCase().indexOf(searchText.toLowerCase()) >= 0
     })
@@ -166,6 +169,16 @@ ColumnLayout {
         QQC.Label { Layout.fillWidth: true; visible: !!editor.profile&&editor.profile.active&&!editor.profile.appScopeReady; text: "Routing group is unavailable. Reconnect in the current desktop session."; color: editor.warning; wrapMode: Text.Wrap }
         QQC.Label { Layout.fillWidth: true; text: "Quit running apps first. Start selected apps here and removed apps normally. Flatpaks use their default command. System DNS is separate. Snap routing unavailable."; wrapMode: Text.Wrap; font.pixelSize: 11; opacity: 0.8 }
     }
+    QQC.Label {
+        visible:editor.needsDnsChoice;Layout.fillWidth:true;wrapMode:Text.Wrap;color:editor.warning
+        text:"Profile DNS stays inactive in app mode. System DNS may go outside the VPN."
+    }
+    QQC.CheckBox {
+        visible:editor.needsDnsChoice
+        text:"Keep DNS for other routing modes"
+        checked:editor.acceptSystemDns
+        onToggled:editor.acceptSystemDns=checked
+    }
     RowLayout {
         Layout.fillWidth: true
         Segment { text: "Cancel"; onClicked: editor.closeRequested() }
@@ -173,11 +186,11 @@ ColumnLayout {
             selected: true
             text: editor.listOnly ? (editor.dirty ? "Apply apps" : "Done") : "Save routing"
             enabled: editor.listOnly ? editor.canEditList && editor.validList :
-                !editor.locked && !!editor.profile && (!editor.profile.routingError || editor.kind==="original") &&
+                !editor.locked && !!editor.profile && (!editor.needsDnsChoice || editor.acceptSystemDns) && (!editor.profile.routingError || editor.kind==="original") &&
                 (editor.kind!=="networks" || editor.ruleText.trim().length>0) && (!editor.isApps || (editor.chosen.length>0 && editor.validList))
             onClicked: {
                 if(editor.listOnly){ if(editor.applyList()) editor.closeRequested(); return }
-                editor.controller.saveRouting(editor.profile.name,editor.kind==="original"?"original":editor.kind+"-"+editor.direction,editor.ruleText,editor.revision,editor.chosen)
+                editor.controller.saveRouting(editor.profile.name,editor.kind==="original"?"original":editor.kind+"-"+editor.direction,editor.ruleText,editor.revision,editor.chosen,editor.needsDnsChoice && editor.acceptSystemDns)
             }
         }
     }

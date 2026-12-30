@@ -1,6 +1,14 @@
-# WG Tray 0.5.4 · Linux
+# WG Tray 0.5.5 · Linux
 
 Native low-resource WireGuard frontend. Fedora KDE Plasma 6 and Linux Mint 22.x amd64 share the same routing and IP-detection implementation. Existing profiles remain in /etc/wireguard, with root-only permissions.
+
+## 0.5.5 · App routing
+
+On Fedora KDE and Mint, quit selected apps completely. **Reconnect** the app tunnel once after upgrading, then start each app through **Routing → Apps → Run**. Upgrading does not restart a running tunnel. Existing sockets keep their previous routing. The desktop IP shown by WG Tray is separate from the selected app's IP.
+
+The app routing guard checks the final output interface after rerouting. Marked traffic uses the source address of its intended egress. A test with two WireGuard peers reproduced an HTTP timeout with the previous rules, even with a valid route. The corrected rules passed the same test and kept the unselected client off the tunnel.
+
+If your profile contains DNS lines, you can explicitly keep them inactive during app routing. WG Tray preserves them for Original or network routing. App mode does not configure a private resolver. System DNS may travel outside the VPN. If you need the profile resolver, do not accept this option. Use Original routing and check DNS separately.
 
 ## 0.5.4 · Edit config
 

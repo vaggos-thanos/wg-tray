@@ -20,6 +20,9 @@ Rectangle {
     property string formText: ""
     property string formRev: ""
     property bool acknowledged: false
+    property bool acceptSystemDns: false
+    readonly property bool needsDnsChoice: !!editing && editing.routingMode.indexOf("apps-")===0 && /^\s*DNS\s*=/im.test(formText)
+    onFormTextChanged: acceptSystemDns=false
     property bool updatePage: false
     property bool showSettings: false
     property bool light: backend.appearance==="Light" || (backend.appearance==="System" && systemPalette.window.hslLightness>0.5)
@@ -238,7 +241,7 @@ Rectangle {
                         ColumnLayout {
                             Layout.fillWidth:true;spacing:1
                             T { text:offer.installed?"Update installed":"Update available";font.pixelSize:16;font.bold:true; Layout.fillWidth:true }
-                            T { text:"v0.5.4   →   v"+backend.nextVersion;color:root.muted; font.pixelSize:13; Layout.fillWidth:true }
+                            T { text:"v0.5.5   →   v"+backend.nextVersion;color:root.muted; font.pixelSize:13; Layout.fillWidth:true }
                         }
                         QQC.AbstractButton {
                             id:updateAction
@@ -310,7 +313,7 @@ Rectangle {
                 RowLayout {
                     visible:root.home;Layout.fillWidth:true;spacing:16
                     T { Layout.fillWidth:true; text:backend.busy&&!backend.ready?"Checking…":!backend.ready?"Unavailable":"↓  "+root.rate(root.total("rxRate"))+"     ↑  "+root.rate(root.total("txRate"));color:root.muted;font.pixelSize:13 }
-                    T { text:"v0.5.4";color:root.muted;font.pixelSize:12 }
+                    T { text:"v0.5.5";color:root.muted;font.pixelSize:12 }
                 }
                 ColumnLayout {
                     id: details
@@ -358,6 +361,16 @@ Rectangle {
                         T { text:details.p&&details.p.handshakeAge>=0?backend.formatDuration(details.p.handshakeAge)+" ago":"None";color:root.muted }
                     }
                     Line {}
+                    T {
+                        Layout.fillWidth:true;wrapMode:Text.Wrap;color:root.amber
+                        visible:!!details.p && details.p.routingMode.indexOf("apps-")===0 && details.p.active && details.p.ownsApps===true && !details.p.appScopeReady
+                        text:"App rules need a refresh. Quit selected apps, reconnect this tunnel, then use Run."
+                    }
+                    T {
+                        Layout.fillWidth:true;wrapMode:Text.Wrap;color:root.muted; font.pixelSize:13
+                        visible:!!details.p && details.p.routingMode.indexOf("apps-")===0 && details.p.hasProfileDns===true
+                        text:"Profile DNS is saved but inactive in app mode."
+                    }
                     Btn { Layout.fillWidth:true;text:"Routing   ·   "+(details.p?root.routingText(details.p):"")+"   ›";enabled:!!details.p&&details.p.managed&&!details.p.blocked&&!backend.busy;onClicked:root.begin("routing",root.selected) }
                     Btn {
                         objectName:"editConfig"
@@ -447,6 +460,18 @@ Rectangle {
                         }
                     }
                     QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; visible: root.formMode==="reconnect"||root.formMode==="delete"||root.formMode==="all"||root.formMode==="conflict"||root.formMode==="startupconflict"||root.formMode==="export"; wrapMode: Text.Wrap; color:root.formMode==="conflict"||root.formMode==="startupconflict"?root.amber:root.foreground; text: root.formMode==="reconnect"?"Reconnect "+root.formName+"? Traffic may use the regular network during restart.":root.formMode==="delete"?"Permanently remove "+root.formName+".conf?":root.formMode==="all"?"Disconnect all managed active tunnels? External interfaces are not modified.":root.formMode==="conflict"?"Starting "+root.formName+" may conflict with "+((root.profile(root.formName)||{}).conflicts||"another route")+". Traffic could use the wrong tunnel.":root.formMode==="startupconflict"?"Starting "+root.formName+" may conflict with "+((root.profile(root.formName)||{}).startupConflicts||"another startup profile")+". Review startup order.":"Export contains private keys. Existing files are never overwritten." }
+                    T {
+                        Layout.fillWidth:true; visible:root.needsDnsChoice
+                        color:root.amber; wrapMode:Text.Wrap; font.pixelSize:13
+                        text:"App routing keeps profile DNS inactive. System DNS requests may go outside the VPN."
+                    }
+                    QQC.CheckBox {
+                        objectName:"allowStoredDns"
+                        visible:root.needsDnsChoice && !root.editActive
+                        text:"Keep DNS for other routing modes"
+                        checked:root.acceptSystemDns
+                        onToggled:root.acceptSystemDns=checked
+                    }
                     QQC.CheckBox { Layout.fillWidth: true; visible: !root.editActive && (root.formMode==="new"||root.formMode==="edit"||root.formMode==="import"); text: "I trust this config and any root hooks"; checked: root.acknowledged; onToggled: root.acknowledged=checked }
                     RowLayout {
                         Layout.fillWidth: true
@@ -463,12 +488,12 @@ Rectangle {
                             objectName:"formApply"
                             solid:true
                             text: ({"reconnect":"Reconnect","new":"Create","edit":"Save","import":"Import","export":"Export","delete":"Delete","all":"Disconnect","conflict":"Connect anyway","startupconflict":"Enable anyway"})[root.formMode]||"Apply"
-                            enabled: !backend.busy && !root.editStale && !root.editActive && (root.formMode!=="edit"||backend.ready) && (!(root.formMode==="new"||root.formMode==="edit"||root.formMode==="import")||root.acknowledged)
+                            enabled: !backend.busy && !root.editStale && !root.editActive && (!root.needsDnsChoice || root.acceptSystemDns) && (root.formMode!=="edit"||backend.ready) && (!(root.formMode==="new"||root.formMode==="edit"||root.formMode==="import")||root.acknowledged)
                             onClicked: {
                                 let m=root.formMode, n=root.formName, path=root.formPath
                                 if (m==="reconnect") {root.closeForm();backend.reconnect(n)}
                                 else if (m==="new") backend.create(n,root.formText)
-                                else if (m==="edit") backend.save(n,root.formText,root.formRev)
+                                else if (m==="edit") backend.save(n,root.formText,root.formRev,root.needsDnsChoice && root.acceptSystemDns)
                                 else if (m==="import") backend.importFile(n,path)
                                 else if (m==="export") { backend.exportFile(n,path); root.closeForm() }
                                 else if (m==="delete") { backend.remove(n); root.closeForm() }
@@ -494,7 +519,7 @@ Rectangle {
                     T { Layout.fillWidth:true;visible:root.diagnosis;wrapMode:Text.Wrap;color:root.muted;font.pixelSize:13
                         text:"wg-quick · "+(backend.ready?backend.activeCount+" active / "+backend.profiles.length+" profiles":"Status unavailable")+"\nIP lookup · "+backend.location.status+"\nProfiles · /etc/wireguard" }
                     Line {}
-                    T { text:"WG Tray 0.5.4";font.bold:true;font.pixelSize:17 }
+                    T { text:"WG Tray 0.5.5";font.bold:true;font.pixelSize:17 }
                     Btn { Layout.fillWidth:true;solid:backend.updateAvailable;text:backend.updateAvailable?"Update to "+backend.nextVersion+"   ›":backend.updateStage==="installed"?"Update installed   ›":"Updates   ›"
                         onClicked:{root.updatePage=true;if(backend.updateStage==="idle")backend.checkUpdates(false)} }
                     Btn { Layout.fillWidth:true;visible:backend.activeCount>0;text:"Disconnect managed tunnels…";enabled:!backend.busy;onClicked:root.disconnectPrompt() }
@@ -537,7 +562,7 @@ Rectangle {
                                 Layout.fillWidth:true;spacing:3
                                 T { Layout.fillWidth:true;font.pixelSize:18;font.bold:true
                                     text:updates.failed?"Update failed":updates.done?"Update installed":updates.progress?(backend.customChannel?"Downloading":"Installing update"):backend.updateAvailable?"Update available":updates.stage==="current"?"Up to date":updates.stage==="saved"?"Download verified":backend.checkingUpdates?"Checking…":"WG Tray updates" }
-                                T { Layout.fillWidth:true;color:root.muted; text:"WG Tray   "+(updates.done?backend.nextVersion:"0.5.4"+(backend.nextVersion?"   →   "+backend.nextVersion:"")) }
+                                T { Layout.fillWidth:true;color:root.muted; text:"WG Tray   "+(updates.done?backend.nextVersion:"0.5.5"+(backend.nextVersion?"   →   "+backend.nextVersion:"")) }
                             }
                         }
                     }

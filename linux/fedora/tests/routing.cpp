@@ -65,6 +65,16 @@ int main(){
  rejects([&]{transform(base,"apps-include","",0);},"root UID rejected");
  rejects([&]{transform(limited,"apps-bypass","",1000);},"bypass requires original full route");
  rejects([&]{transform("[Interface]\nDNS = 8.8.8.8\n[Peer]\nAllowedIPs = 0.0.0.0/0\n","apps-include","",1000);},"unscoped DNS blocked");
+ const std::string dnsBase="[Interface]\nDNS = 192.0.2.1, example.org\n  Dns=2001:db8::1\n"+base.substr(base.find('\n')+1);
+ for(const auto &mode:{"apps-include","apps-bypass"}){
+  auto stored=transform(dnsBase,mode,"",1000,"wgOffice",true);
+  check(decode(stored).base==dnsBase,"profile DNS roundtrip");
+  check(!analyze(stored).hasDns,"no active wg-quick DNS in app mode");
+  check(transform(stored,"original","",0)==dnsBase,"original restores DNS");
+  check(analyze(transform(stored,"networks-include","10.1.0.0/16",0,"wgOffice")).hasDns,"network routing retains DNS");
+  rejects([&]{applyEdit(stored,dnsBase,"wgOffice");},"no silent DNS suppression");
+  check(applyEdit(stored,dnsBase,"wgOffice",true)==stored,"explicit DNS storage survives edit");
+ }
  rejects([]{decode("# WGTRAY-ROUTING networks-include\n");},"partial metadata invalid");
  rejects([]{decode("# WGTRAY-BEGIN\n");},"orphan marker invalid");
  check(label(decode(base))=="original-full","full label");

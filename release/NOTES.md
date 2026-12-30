@@ -1,10 +1,12 @@
-WG Tray 0.5.4 · Edit config from tunnel details
+WG Tray 0.5.5 · Linux app routing fix
 
-On Fedora KDE and Linux Mint open a tunnel and select **Edit config**. The editor loads the original WireGuard profile, including private keys. Generated routing blocks stay out of the editor. App selections and split routing are preserved on save. **Export** still writes the complete configuration.
+From 0.5.2 or newer click **Update** and approve installation. On KDE choose **Reload Plasma** when ready. Windows receives a version bump on the shared update channel.
 
-You can start editing while connected. Use **Disconnect** in the editor when ready, review the draft, confirm that you trust the configuration and select **Save**. Reconnect manually. Traffic may use the regular network while disconnected. A changed file revision or incompatible routing stops the save. With SaveConfig enabled, disconnecting can itself change the revision. Reopen the profile in that case.
+On Fedora KDE and Mint, quit selected apps completely. **Reconnect** the app tunnel once after upgrading, then start each app through **Routing → Apps → Run**. Upgrading does not restart a running tunnel. Existing sockets keep their previous routing. The desktop IP shown by WG Tray is separate from the selected app's IP.
 
-From 0.5.2 or 0.5.3 click **Update** and approve installation. On KDE choose **Reload Plasma** when ready. Windows receives a version bump on the shared update channel.
+The app routing guard checks the final output interface after rerouting. Marked traffic uses the source address of its intended egress. A test with two WireGuard peers reproduced an HTTP timeout with the previous rules, even with a valid route. The corrected rules passed the same test and kept the unselected client off the tunnel.
+
+If your profile contains DNS lines, you can explicitly keep them inactive during app routing. WG Tray preserves them for Original or network routing. App mode does not configure a private resolver. System DNS may travel outside the VPN. If you need the profile resolver, do not accept this option. Use Original routing and check DNS separately.
 
 - **Windows 10/11 x64** · Run the EXE. The installer has no Authenticode signature. Keep SmartScreen and UAC enabled.
 - **Fedora 44 KDE x86_64** · Install the RPM with dnf and reload Plasma.

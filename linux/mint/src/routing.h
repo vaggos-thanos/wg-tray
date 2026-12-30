@@ -85,7 +85,7 @@ inline Analysis analyze(const string&s){
  }a.allowed=normal(a.allowed);return a;
 }
 inline string label(const Info&i){if(i.managed)return i.mode;auto a=analyze(i.base);return covered({parse("0.0.0.0/0")},a.allowed)||covered({parse("::/0")},a.allowed)?"original-full":"original";}
-inline string transform(const string&source,const string&mode,const string&rules,unsigned uid,const string&profile={}){
+inline string transform(const string&source,const string&mode,const string&rules,unsigned uid,const string&profile={},bool storeDns=false){
  if(!modeValid(mode))throw std::runtime_error("Unknown routing mode");
  const auto old=decode(source);const auto&base=old.base;if(mode=="original")return base;
  const auto a=analyze(base);
@@ -96,7 +96,7 @@ inline string transform(const string&source,const string&mode,const string&rules
  else {
   if(uid==0)throw std::runtime_error("Application routing requires a normal local user");
   if(a.peers!=1)throw std::runtime_error("Application routing requires one peer");
-  if(a.hasDns)throw std::runtime_error("Application routing cannot safely scope wg-quick DNS; remove global DNS from the profile or use network rules");
+  if(a.hasDns&&!storeDns)throw std::runtime_error("Confirm that profile DNS stays inactive while using app routing.");
   if(mode=="apps-bypass"&&!covered({parse("0.0.0.0/0")},a.allowed)&&!covered({parse("::/0")},a.allowed))throw std::runtime_error("Bypass applications requires an original default route");
  }
  string result=string(Header)+mode+"\n"+Rules+joined(selected)+"\n"+Uid+(appMode(mode)?std::to_string(uid):"")+"\n";
@@ -116,7 +116,9 @@ inline string transform(const string&source,const string&mode,const string&rules
    auto original=list(valueOf(l),MaxPrefixes);auto next=mode=="networks-include"?intersection(original,selected):subtractAll(original,selected);
    count+=next.size();if(count>MaxPrefixes)throw std::runtime_error("Too many generated routes");
    result+=string(Begin)+"\n"+Original+raw;if(raw.back()!='\n')result+='\n';if(!next.empty())result+="AllowedIPs = "+joined(next)+"\n";result+=string(End)+"\n";
-  }else if(section=="[interface]"&&keyOf(l)=="table"&&mode!="apps-bypass"){
+  }else if(section=="[interface]"&&((keyOf(l)=="table"&&mode!="apps-bypass")||
+            (appMode(mode)&&keyOf(l)=="dns"))){
+   // Store DNS reversibly. wg-quick must never apply it to the whole desktop in app mode.
    result+=string(Begin)+"\n"+Original+raw;if(raw.back()!='\n')result+='\n';result+=string(End)+"\n";
   }else result+=raw;
  }
@@ -127,7 +129,7 @@ inline string transform(const string&source,const string&mode,const string&rules
 }
 // The editor only sees the source profile. Routing metadata always comes from
 // the revision on disk, never from text supplied by the desktop.
-inline string applyEdit(const string& stored,const string& draft,const string& name){
+inline string applyEdit(const string& stored,const string& draft,const string& name,bool storeDns=false){
  const auto info=decode(stored);
  for(const auto& line:lines(draft))
   if(starts(trim(line),"# WGTRAY-"))throw std::runtime_error("Reserved WG Tray metadata. Paste only the original WireGuard configuration.");
@@ -141,7 +143,7 @@ inline string applyEdit(const string& stored,const string& draft,const string& n
  if(info.slot>=0&&unsigned(info.slot)!=networkSlot(name))
   throw std::runtime_error("Routing slot mismatch. Re-save routing before editing.");
  // Leave legacy network slots unchanged until explicitly migrated in Routing.
- auto result=transform(draft,info.mode,info.rules,uid,info.slot<0?string{}:name);
+ auto result=transform(draft,info.mode,info.rules,uid,info.slot<0?string{}:name,storeDns);
  auto saved=decode(result);
  if(saved.mode!=info.mode||saved.slot!=info.slot||saved.uid!=info.uid||saved.rules!=info.rules)
   throw std::runtime_error("Routing changed unexpectedly. Configuration not saved.");

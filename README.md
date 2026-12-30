@@ -2,7 +2,7 @@
 
 A native desktop tray for switching WireGuard tunnels and choosing which applications or networks use them. WG Tray works with existing profiles on Windows, Fedora KDE and Linux Mint.
 
-**0.5.4 · Preview** — This repository contains the source and build scripts. Verify routing on your machine before relying on it for sensitive traffic.
+**0.5.5 · Preview** — This repository contains the source and build scripts. Verify routing on your machine before relying on it for sensitive traffic.
 
 | Platform | Desktop | Backend | Build and installation |
 | --- | --- | --- | --- |
@@ -10,7 +10,15 @@ A native desktop tray for switching WireGuard tunnels and choosing which applica
 | Fedora x86_64 | KDE Plasma 6 widget | wg-quick, systemd and nftables | [Fedora guide](linux/fedora/README.md) |
 | Linux Mint 22.x amd64 | Qt 6 tray | wg-quick, systemd and nftables | [Mint guide](linux/mint/README.md) |
 
-## What's new in 0.5.4
+## What's new in 0.5.5
+
+On Fedora KDE and Mint, quit selected apps completely. **Reconnect** the app tunnel once after upgrading, then start each app through **Routing → Apps → Run**. Upgrading does not restart a running tunnel. Existing sockets keep their previous routing. The desktop IP shown by WG Tray is separate from the selected app's IP.
+
+The app routing guard checks the final output interface after rerouting. Marked traffic uses the source address of its intended egress. A test with two WireGuard peers reproduced an HTTP timeout with the previous rules, even with a valid route. The corrected rules passed the same test and kept the unselected client off the tunnel.
+
+If your profile contains DNS lines, you can explicitly keep them inactive during app routing. WG Tray preserves them for Original or network routing. App mode does not configure a private resolver. System DNS may travel outside the VPN. If you need the profile resolver, do not accept this option. Use Original routing and check DNS separately.
+
+## 0.5.4
 
 On Fedora KDE and Linux Mint open a tunnel and select **Edit config**. The editor loads the original WireGuard profile, including private keys. Generated routing blocks stay out of the editor. App selections and split routing are preserved on save. **Export** still writes the complete configuration.
 
@@ -41,7 +49,7 @@ Linux now supports routed launch of compatible Flatpaks in Include and Bypass mo
 
 [Website](https://wgtray.vaggos.dev) · [GitHub Releases](https://github.com/vaggos-thanos/wg-tray/releases/latest) · [Verification](release/README.md)
 
-Choose the x64 Windows setup, the Fedora 44 KDE RPM or the Linux Mint 22.x DEB. From 0.4.5, check for updates in Settings. Users on 0.4.4 and earlier should install 0.5.4 manually once.
+Choose the x64 Windows setup, the Fedora 44 KDE RPM or the Linux Mint 22.x DEB. From 0.4.5, check for updates in Settings. Users on 0.4.4 and earlier should install 0.5.5 manually once.
 
 ## Get started from source
 
@@ -52,7 +60,7 @@ Clone this repository and run the relevant commands from its root. Review the bu
 ~~~powershell
 cd windows
 .\Build.ps1
-.\dist\WG-Tray-0.5.4-Setup-x64.exe
+.\dist\WG-Tray-0.5.5-Setup-x64.exe
 ~~~
 
 **Fedora KDE or Linux Mint** — Choose the appropriate directory and run the installer as your desktop user. The installer builds and tests a local RPM or DEB. It keeps existing profiles in /etc/wireguard.

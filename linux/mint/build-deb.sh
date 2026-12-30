@@ -23,7 +23,7 @@ libs=$(cd "$work"; dpkg-shlibdeps -O -e"$stage/usr/bin/wg-tray" -e"$stage/usr/li
 [[ -n $libs ]] || { echo 'Could not calculate runtime dependencies' >&2; exit 1; }
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: wg-tray-mint
-Version: 0.5.4
+Version: 0.5.5
 Architecture: amd64
 Maintainer: WG Tray local build <local@localhost>
 Section: net
@@ -44,5 +44,5 @@ if [ "$1" = remove ] || [ "$1" = purge ]; then
 fi
 PRERM
 chmod 0755 "$stage/DEBIAN/prerm"
-package="$PWD/dist/wg-tray-mint_0.5.4_amd64.deb"
+package="$PWD/dist/wg-tray-mint_0.5.5_amd64.deb"
 dpkg-deb --root-owner-group --build "$stage" "$package"

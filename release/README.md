@@ -13,16 +13,16 @@ f89c52d10137996547742fc2bc77c028fe93f6659787076f955e2e9b085378e6
 Compare the fingerprint with an independent trusted copy. From a trusted checkout, use Python 3 and OpenSSL. Keep the downloaded filename unchanged.
 
 ~~~sh
-python3 release/verify.py ~/Downloads/WG-Tray-0.5.4-Setup-x64.exe
-python3 release/verify.py ~/Downloads/wg-tray-mint_0.5.4_amd64.deb
-python3 release/verify.py ~/Downloads/wg-tray-0.5.4.fc44.x86_64.rpm
+python3 release/verify.py ~/Downloads/WG-Tray-0.5.5-Setup-x64.exe
+python3 release/verify.py ~/Downloads/wg-tray-mint_0.5.5_amd64.deb
+python3 release/verify.py ~/Downloads/wg-tray-0.5.5.fc44.x86_64.rpm
 ~~~
 
 The verifier checks the signed manifest and compares the SHA-256 digest. For an offline check use `--manifest /path/to/stable.json` from the same release before it expires. SHA256SUMS also helps detect accidental damage. The executable lacks an Authenticode signature and the DEB and RPM do not carry separate publisher signatures. Never disable UAC, driver signing or SmartScreen.
 
 ## Desktop updates
 
-Install 0.5.4 manually once if upgrading from 0.4.4 or earlier. Checks run at startup and every 15 minutes while WG Tray is running. Settings provides a switch and manual check. The feed receives a normal HTTPS request, including the public IP of the tray process. No profile contents are sent.
+Install 0.5.5 manually once if upgrading from 0.4.4 or earlier. Checks run at startup and every 15 minutes while WG Tray is running. Settings provides a switch and manual check. The feed receives a normal HTTPS request, including the public IP of the tray process. No profile contents are sent.
 
 Use **Download & install** in 0.5.1 or **Update** on the home screen from 0.5.2. The updater verifies a fresh stable manifest and package digest. On Windows, WG Tray also checks installer identity and version, requests UAC and waits for the replacement UI to start. Setup in tray mode verifies existing vendor requirements. Run the standalone setup for prerequisite repair.
 

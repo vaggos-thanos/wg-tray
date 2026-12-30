@@ -99,7 +99,7 @@ void Backend::toggle(const QString& n,bool on){
   if(on){for(const auto&v:m_profiles){auto other=v.toMap();if(other.value("name").toString()!=n&&other.value("routingMode").toString().startsWith("apps-")&&other.value("autostart").toBool()){setError(tr("Only one application-routing profile can start at login. Disable the other first."));return;}}}
   settings.setValue("routing/login/"+n,on);settings.sync();if(settings.status()!=QSettings::NoError){setError(tr("Could not save login startup."));return;}refresh();return;
  }manage(on?"enable":"disable",n);
-}void Backend::remove(const QString& n){manage("delete",n);}void Backend::edit(const QString& n){manage("edit",n);}void Backend::create(const QString& n,const QString& text){auto b=text.toUtf8();if(b.size()>MaxConfig){setError(tr("Configuration too large."));return;}manage("create",n,{},b);}void Backend::save(const QString& n,const QString& text,const QString& rev){auto b=text.toUtf8();if(b.size()>MaxConfig){setError(tr("Configuration too large."));return;}manage("save-edit",n,{rev},b);}
+}void Backend::remove(const QString& n){manage("delete",n);}void Backend::edit(const QString& n){manage("edit",n);}void Backend::create(const QString& n,const QString& text){auto b=text.toUtf8();if(b.size()>MaxConfig){setError(tr("Configuration too large."));return;}manage("create",n,{},b);}void Backend::save(const QString& n,const QString& text,const QString& rev,bool storeDns){auto b=text.toUtf8();if(b.size()>MaxConfig){setError(tr("Configuration too large."));return;}QStringList args{rev};if(storeDns)args<<"--store-dns";manage("save-edit",n,args,b);}
 void Backend::importFile(const QString& n,const QString& path){QFile f(local(path));if(!f.open(QIODevice::ReadOnly)){setError(tr("Cannot open import file."));return;}auto b=f.read(MaxConfig+1);if(b.size()>MaxConfig){setError(tr("Configuration too large."));return;}manage("create",n,{},b);}
 void Backend::exportFile(const QString& n,const QString& path){if(!QDir::isAbsolutePath(local(path))){setError(tr("Enter an absolute export path."));return;}manage("export",n,{}, {},local(path));}
 void Backend::disconnectAll(){if(m_busy)return;m_disconnect.clear();for(const auto& v:m_profiles){auto p=v.toMap();if(p.value("active").toBool()&&p.value("managed").toBool()&&!p.value("blocked").toBool())m_disconnect<<p.value("name").toString();}nextDisconnect();}
@@ -200,13 +200,13 @@ bool Backend::saveApps(const QString &name,const QString &mode,const QString &re
  setNotice(tr("Saved for new launches. Restart changed apps, not the VPN."));
  return true;
 }
-void Backend::saveRouting(const QString&name,const QString&mode,const QString&rules,const QString&rev,const QStringList&apps){
+void Backend::saveRouting(const QString&name,const QString&mode,const QString&rules,const QString&rev,const QStringList&apps,bool storeDns){
  if(m_busy)return;
  m_iconsLoaded=false;m_icons.clear();
  auto p=findProfile(name);if(!m_ready||p.isEmpty()||p.value("active").toBool()||p.value("blocked").toBool()){setError(tr("Disconnect the tunnel before saving routing."));return;}
  if(apps.size()>128||rules.toUtf8().size()>32768){setError(tr("Too many routing rules."));return;}
  if(mode.startsWith("apps-")){QSet<QString> eligible;for(const auto&a:desktopapps::scan())if(a.reason.isEmpty())eligible.insert(a.id);for(const auto&id:apps)if(!eligible.contains(id)){setError(tr("A selected app cannot be routed. Deselect it or add its actual executable."));return;}}
- m_routeApps=apps;m_routeMode=mode;manage("routing",name,{mode,rev},rules.toUtf8());
+ m_routeApps=apps;m_routeMode=mode;QStringList args{mode,rev};if(storeDns)args<<"--store-dns";manage("routing",name,args,rules.toUtf8());
 }
 void Backend::launchRoutedApp(const QString&name,const QString&id){
  if(m_busy)return;
