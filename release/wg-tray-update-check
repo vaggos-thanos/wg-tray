@@ -1,0 +1,86 @@
+#!/usr/bin/python3 -I
+"""On-demand, non-root update check. Never execute a download."""
+import base64, hashlib, json, os, re, subprocess, sys, tempfile, time
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import build_opener, HTTPRedirectHandler, Request
+
+CURRENT="0.4.4"
+CHANNEL=Path("/etc/wg-tray")
+TARGET="fedora"
+LIMIT=16*1024*1024
+
+def require(test):
+    if not test:
+        raise ValueError("Invalid update")
+
+def url(value):
+    parsed=urlsplit(value)
+    require(parsed.scheme=="https" and parsed.hostname and not parsed.username and not parsed.password and not parsed.fragment)
+    return value
+
+class SecureRedirect(HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        return super().redirect_request(req,fp,code,msg,headers,url(newurl))
+
+def fetch(address,limit):
+    with build_opener(SecureRedirect()).open(Request(url(address),headers={"User-Agent":"WG-Tray-Updates"}),timeout=10) as response:
+        require(response.status==200)
+        data=response.read(limit+1)
+        require(0<len(data)<=limit)
+        return data
+
+def version(v):
+    require(re.fullmatch(r"(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}",v,re.ASCII))
+    return tuple(map(int,v.split(".")))
+
+def check(channel,target,download=None):
+    feed=(channel/"feed-url").read_text().strip()
+    key=channel/"release-public.pem"
+    envelope=json.loads(fetch(feed,65536))
+    payload=base64.b64decode(envelope["payload"],validate=True)
+    signature=base64.b64decode(envelope["signature"],validate=True)
+    with tempfile.TemporaryDirectory() as folder:
+        sig=Path(folder)/"signature"
+        sig.write_bytes(signature)
+        proc=subprocess.run(["/usr/bin/openssl","dgst","-sha256","-verify",str(key),"-signature",str(sig)],
+                            input=payload,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=6)
+        require(proc.returncode==0)
+    manifest=json.loads(payload)
+    require(manifest["product"]=="wg-tray" and manifest["channel"]=="stable" and manifest["schema"]==1)
+    now=time.time()
+    require(manifest["issued"]<=now+300 and now<manifest["expires"]<=manifest["issued"]+93*86400)
+    v=manifest["version"]
+    if version(v)<=version(CURRENT):
+        return {"message":"No newer release in the signed feed."}
+    asset=manifest["assets"][target]
+    filename=("wg-tray-mint-" if target=="mint" else "wg-tray-")+v+".tar.gz"
+    require(asset["name"]==filename and re.fullmatch("[0-9a-f]{64}",asset["sha256"]))
+    location=url(asset["url"])
+    if download is None:
+        return {"message":"WG Tray "+v+" available.","version":v}
+    folder,expected=download
+    require(expected==v and folder.is_absolute())
+    data=fetch(location,LIMIT)
+    require(hashlib.sha256(data).hexdigest()==asset["sha256"])
+    folder.mkdir(parents=True,exist_ok=True)
+    dest=folder/filename
+    with tempfile.NamedTemporaryFile(dir=folder) as temp:
+        temp.write(data)
+        temp.flush()
+        os.fsync(temp.fileno())
+        os.link(temp.name,dest)
+    return {"message":"Verified and saved to "+str(dest)}
+
+if __name__=="__main__":
+    try:
+        require(len(sys.argv) in (1,3) and os.geteuid()!=0)
+        if not (CHANNEL/"feed-url").is_file() or not (CHANNEL/"release-public.pem").is_file():
+            result={"message":"No update channel configured. See the release kit."}
+        else:
+            result=check(CHANNEL,TARGET,(Path(sys.argv[1]),sys.argv[2]) if len(sys.argv)==3 else None)
+    except FileExistsError:
+        result={"message":"File already exists. Move it before downloading again."}
+    except Exception:
+        result={"message":"Update check failed. Verify the connection, signing key, clock and release feed."}
+    print(json.dumps(result))

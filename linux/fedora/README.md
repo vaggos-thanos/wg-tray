@@ -1,0 +1,39 @@
+# WG Tray 0.4.4 · Linux
+
+Native low-resource WireGuard frontend. Fedora KDE Plasma 6 and Linux Mint 22.x amd64 share the same routing and IP-detection implementation. Existing profiles remain in /etc/wireguard, with root-only permissions.
+
+## Install / upgrade
+Extract the appropriate archive and run `./install.sh` as your ordinary desktop user. The installer builds, runs core tests, creates a local RPM/DEB and installs it. No tunnel operations or config edits during package installation; existing Polkit configuration is retained. Reload the Plasma widget or quit/relaunch the Mint tray. Save work before restarting Plasma. Back up /etc/wireguard securely before testing changes.
+
+## 0.4.4 changes
+
+- Choose an existing Apps tunnel and open Routing. Change the selected native programs, then use Apply apps or Apply + run. The latter saves the whole selection and starts the chosen program. The user list changes without stopping wg-quick, rewriting /etc/wireguard or disabling login startup. An empty list here means no selected launches, not a change to the routing mode. In Bypass mode unselected traffic is still subject to the original VPN routes.
+- Fully close an existing app before launching it from the editor. Reopen removed apps normally. Running processes and existing sockets stay in their current routing group. Changing routing mode, Include/Bypass direction, networks or root configuration still requires a disconnected tunnel. Flatpak and Snap are still excluded from scoped launch.
+- Dynamic WG Tray logo with idle, active, unknown and error states. Settings and routing have dedicated views. The previous optional icon download is no longer needed.
+- Optional Settings > Check updates uses /etc/wg-tray/feed-url and /etc/wg-tray/release-public.pem configured through the separate owner release kit. There is no default live feed, telemetry or periodic update polling. The checker verifies the manifest signature, lifetime, platform, version and file digest before saving the source archive. Installation is manual with ./install.sh. No downloaded code runs automatically.
+
+## Features from 0.3.0
+- App inventory searches standard desktop entries plus both standard user/system Flatpak export locations. Stremio Flatpak is listed when its exported desktop entry is installed; app names, source and real theme/exported icons are visible. Search by app name, desktop ID or source.
+- Bare executables and AppImages can be added by absolute executable path. Native apps launch from the routing editor after connection; close prior instances first.
+- Flatpak, Snap, D-Bus-activated and wrapper launchers are now **visible but not eligible for routed launch** when containment cannot be guaranteed. Flatpak can move itself out of our systemd slice; a native Stremio/AppImage build is the supported test path. Do not mistake discovery for routing.
+- Network Include/Bypass saves use an independent table/priority per profile: table 60000–64095, priority 16000–20095. Resources derive from the interface name, are checked before use, and never intentionally overwrite other rules. Disjoint profiles can run simultaneously. Hash collision or occupied system resources fails the operation. IPv4 and IPv6 supported.
+- Existing split configs from 0.2.0 remain readable and work with the old hook. To migrate a network profile, disconnect, open Routing, and save the same rules again. No automatic migration while active. App routing retains its one legacy scope; do not activate two app-routing profiles concurrently.
+- Startup: ordinary and network profiles use systemd boot startup. App routing uses a per-user desktop login preference (one app profile), since its slice requires the user session. Logout/login with the tray enabled to test. Conflicting active routes cause login startup to skip and display a warning. Boot startup warns about known overlaps when enabled; if accepted, systemd still controls boot ordering.
+- Connect and startup conflict warnings consider AllowedIPs, address networks, overlapping legacy resources and network slot collisions. A warning is not evidence that concurrent full tunnels are safe: routing precedence, DNS and endpoint reachability must be tested. App bypass is not guaranteed to bypass other active VPNs.
+- IP/country refresh reacts immediately after enable/disable and on netlink route/address events (with rate-limit protection). Existing 40 requests/min local budget and ip-api X-Rl/X-Ttl handling retained. Desktop IP probe is not a measurement of every isolated app's exit IP.
+
+## Privileges and safety
+Only previously delegated inspect/toggle operations remain passwordless. Boot enable/disable and configuration edits need administrator authorization. App login preference is local; it does not confer any privilege. The 0.3.0 package adds a one-shot network hook; no permanent privileged daemon. Old application classifier remains experimental and requires cgroup v2/nftables support. DNS, existing sockets, out-of-scope child processes and other VPNs are not isolated by the app-launch mechanism. Do not use this as a guaranteed kill switch.
+
+For uninstall/downgrade, disconnect managed split profiles and restore Original in Routing first. Both legacy and new state files are guarded. For recovery on a local console, inspect `/run/wgtray-routing.state` or `/run/wgtray-network-*.state` (non-secret ownership markers), `ip -4 rule show`, `ip -6 rule show`, and the corresponding route table. Never flush global policy rules. For a known orphan network state and a confirmed-down tunnel, the administrator can run `sudo /usr/libexec/wg-tray-network-hook down NAME networks-include 0` (or networks-bypass) using the exact interface name and mode. Never remove state markers without cleaning up rules.
+
+## Verification
+
+Both Qt targets compiled on Debian with Qt 6.8 and installed into staging directories. Each passed 35 core, 70 geolocation and 319 routing checks. The Mint QML panel was exercised offscreen using a simulated active cgroup. The signing and download checks used a temporary test key and simulated transport. Fedora Plasma, actual target package installation, real VPN routing, boot and login integration and live HTTPS publication remain unverified. No measured memory/CPU figures yet. Older notes are in PREVIOUS-README.md.
+
+## Attended acceptance checklist
+1. Install without modifying current tunnel state. Verify original profile toggles and immediate public IP refresh.
+2. Use two disposable network VPN profiles with disjoint remote CIDRs and different interface addresses. Save rules, activate both. Verify each destination and each endpoint with ip route get; disable one and ensure the other remains active.
+3. Try overlapping routes: warning must name the other profile. Cancel and verify no changes. Test explicit boot startup only for known-compatible tunnels.
+4. Open Apps: verify installed Stremio, Flatpak source and icons, add executable AppImage if needed. Test a native app launched through the editor, IPv4/IPv6 and DNS independently; close existing instances first. Verify login startup and warning when another incompatible profile is active.
+5. Check teardown; only owned routing state/rules must disappear. Restore Original and compare to your root-only backup; verify no secrets in logs.

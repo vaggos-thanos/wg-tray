@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=WG Tray
+Comment=Manage WireGuard tunnels
+Exec=wg-tray --show
+Icon=dev.vaggos.wgtray
+Terminal=false
+Categories=Network;Utility;
+StartupNotify=false

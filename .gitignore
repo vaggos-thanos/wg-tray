@@ -1,0 +1,35 @@
+# Local profiles, secrets and release keys
+*.conf
+*.conf.*
+*.dpapi
+*.env
+.env*
+*.key
+*.pem
+*.p12
+*.pfx
+*.kdbx
+profiles.json
+stable.json
+*.log
+# Build output
+build/
+build-*/
+dist/
+out/
+bin/
+obj/
+*.rpm
+*.deb
+*.zip
+*.tar.gz
+*.exe
+*.dll
+*.so
+*.o
+__pycache__/
+*.pyc
+.vs/
+.vscode/
+.idea/
+.DS_Store

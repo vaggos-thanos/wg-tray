@@ -1,0 +1,2 @@
+module Local.WgTray
+plugin wgtrayplugin
