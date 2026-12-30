@@ -4,10 +4,13 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: "26 4 1,15 * *"
 permissions:
   contents: read
 jobs:
   windows:
+    if: github.event_name != 'schedule'
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -30,6 +33,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   mint:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -46,6 +50,8 @@ jobs:
           dpkg-deb --info out/*.deb
           v=$(dpkg-deb -f out/*.deb Version)
           git archive --prefix="wg-tray-mint-$v/" --format=tar.gz -o "out/wg-tray-mint-$v.tar.gz" HEAD:linux/mint
+          node web/test.mjs
+          python3 release/test-renew.py
           python3 release/test-feed.py release/wg-tray-update-check linux/*/tools/wg-tray-update-check
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
@@ -54,6 +60,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   fedora:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -101,4 +108,21 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - run: python3 release/check-live.py
+
+  renew:
+    if: github.repository == 'vaggos-thanos/wg-tray' && github.ref == 'refs/heads/main' && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: wg-tray-publish
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 release/renew.py
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: python3 release/check-live.py

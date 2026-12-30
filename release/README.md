@@ -1,51 +1,41 @@
-# WG Tray release owner kit · Linux 0.4.4
+# WG Tray releases
 
-The simplest setup uses a public GitHub Releases repository for the two Linux archives and the small stable.json envelope. Private source code can stay in a separate repository. Anyone can download public assets, including the source in these Linux archives. For private distribution, serve all files over a restricted HTTPS network accessible to clients. No GitHub token belongs in WG Tray.
+[Download](https://wgtray.vaggos.dev/) · [All versions](https://github.com/vaggos-thanos/wg-tray/releases) · [Signed feed](https://updates.vaggos.dev/stable.json)
 
-An optional alternative uses an HTTPS subdomain on OVH for just stable.json and GitHub for the assets. The workstation signs each release. The web server has no signing credentials, database or update daemon. No publish, DNS change or deployment has been performed. The owner chooses and provisions the release repository or server separately.
+## Verify a download
 
-## Check the tools locally
+The public key in this directory has the following SHA-256 fingerprint, calculated over the exact PEM bytes including LF endings.
 
-Run python3 test-feed.py on Linux with Python 3.10+ and OpenSSL. It generates a temporary test key and tests both target types with a simulated HTTPS transport. The copy of wg-tray-update-check in this kit is for this test. Each Linux installer includes the checker for its own platform.
-
-## One-time release identity
-
-Run on a trusted Linux workstation. Use an encrypted key, keep an offline backup, never put the private file in the release directory, Git repository, CI logs or web root. The following commands refuse to overwrite a previously created signing directory.
-
-~~~bash
-set -eu
-umask 077
-KEYDIR="$HOME/.wgtray-release"
-mkdir -m 700 "$KEYDIR"
-openssl genpkey -algorithm RSA -aes-256-cbc -pkeyopt rsa_keygen_bits:3072 -out "$KEYDIR/private.pem"
-openssl pkey -in "$KEYDIR/private.pem" -pubout -out "$KEYDIR/release-public.pem"
-sha256sum "$KEYDIR/release-public.pem"
+~~~text
+f89c52d10137996547742fc2bc77c028fe93f6659787076f955e2e9b085378e6
 ~~~
 
-Provide users the public PEM and fingerprint via an independent trusted channel. There is no production signing key in this kit. To rotate it, repeat the trusted public-key installation on each device.
+Compare the fingerprint with an independent trusted copy. From a trusted checkout, use Python 3 and OpenSSL. Keep the downloaded filename unchanged.
 
-## Sign and publish
-
-Create a clean assets directory. Put wg-tray-0.4.4.tar.gz and wg-tray-mint-0.4.4.tar.gz in it. The optional WG-Tray-0.4.4-Setup-x64.exe gets a hash in the same manifest. Windows 0.4.4 still uses its existing manual installer/hash flow and does not read stable.json. Set REPO to a public release repository you control. The commands below assume the shell is in this kit, the assets directory is alongside it, gh is logged in and the repository already exists with a default branch. The release step is a deliberate public action.
-
-~~~bash
-V=0.4.4
-REPO=OWNER/REPOSITORY
-A=../assets
-python3 sign-release.py "$V" "https://github.com/$REPO/releases/download/v$V" "$A" "$HOME/.wgtray-release/private.pem"
-gh release create "v$V" --repo "$REPO" --latest --title "WG Tray $V" --notes "Linux release" "$A/wg-tray-$V.tar.gz" "$A/wg-tray-mint-$V.tar.gz" "$A/stable.json"
+~~~sh
+python3 release/verify.py ~/Downloads/WG-Tray-0.4.5-Setup-x64.exe
+python3 release/verify.py ~/Downloads/wg-tray-mint_0.4.5_amd64.deb
+python3 release/verify.py ~/Downloads/wg-tray-0.4.5.fc44.x86_64.rpm
 ~~~
 
-If including the Windows installer, add its path to the release command as well. Never replace an asset after signing. The URL in each record points to the exact version tag. Renew stable.json before its 90-day expiry, even without a new version. Expired feeds fail closed. For an immutable release repository, distribute the refreshed envelope via OVH or publish a new release. For the OVH variant serve stable.json at a stable HTTPS URL with a short cache duration, for example https://updates.example.org/wg-tray/stable.json. Publish the envelope last, after testing all asset URLs.
+The verifier checks the signed manifest and compares the SHA-256 digest. For an offline check use `--manifest /path/to/stable.json` from the same release before it expires. SHA256SUMS also helps detect accidental damage. The executable lacks an Authenticode signature and the DEB and RPM do not carry separate publisher signatures. Never disable UAC, driver signing or SmartScreen.
 
-## Connect a Linux desktop
+## Desktop updates
 
-Run as a normal user after authenticating the public key. Replace OWNER and REPOSITORY, or supply your OVH URL. Compare the fingerprint printed by the script with the owner's trusted copy before accepting.
+Install 0.4.5 manually once if upgrading from an older app. Opening the tray triggers one automatic check per 24 hours at most. Settings provides a switch and manual check. The feed receives a normal HTTPS request, including the public IP of the tray process. No profile contents are sent.
 
-~~~bash
-./enable-feed.sh https://github.com/OWNER/REPOSITORY/releases/latest/download/stable.json ./release-public.pem
-~~~
+Windows verifies the feed and fills in the installer location and digest. Select Verify and open installer to start the upgrade. On Linux, select Download and install the verified local package with apt or dnf. Restart WG Tray or reload Plasma. The Fedora RPM targets Fedora 44 KDE. On a different release, use the matching source installer. The app never runs an unattended privileged install.
 
-Open Settings > Check updates. A client on the same release sees no newer version. A newer release enables Download. The checker verifies a signed, expiring envelope and the SHA-256 of the platform archive. It saves an archive under Downloads without executing it or replacing an existing file. Extract it into a fresh directory, review the installer and run ./install.sh as your normal desktop user. The desktop does not poll. The signature authenticates the release metadata and file digest. It does not provide platform code signing, automatic installation or protection against withholding fresh updates before expiry.
+The optional custom Linux channel still supports the original tarball format. Use `enable-feed.sh` with a trusted HTTPS feed and public key. If either override file exists in /etc/wg-tray, the bundled key is not used. Restore the default by moving both override files out of that directory. The offline signing tool is for a separate, owner-managed channel.
 
-Disable this channel by removing only /etc/wg-tray/feed-url and /etc/wg-tray/release-public.pem. Neither file belongs to /etc/wireguard. The optional future package-manager solution would require distribution-specific builds, signed APT metadata for Mint and signed RPMs and repository metadata for Fedora.
+## Publishing
+
+The build workflow tests PRs on GitHub-hosted machines with read-only repository access. Do not register a permanent LAN runner on this public repository. To cut a release, update release/VERSION, the matching package and app versions, tests and release/NOTES.md together. Review before merging to main. An unpublished version on main triggers publication after all three builds pass. Reruns preserve existing versions.
+
+The publish job uses a short-lived GitHub OIDC token with an audience bound to the exact release request. The Cloudflare Worker verifies the issuer, repository and owner IDs, branch, workflow, event, runner and request digest. It signs a fixed set of release URLs and hashes with RSA-3072 and SHA-256. The private key is a Worker secret. Protect write access to main, the workflow, and the Cloudflare account. There is no exported backup of the initial signing key. Rotate by delivering a trusted app update containing a new public key before retiring the old one.
+
+Run `python3 release/test-feed.py` and `node web/test.mjs` for offline tests. Run `python3 release/check-live.py` for a read-only public check. To deploy website changes, bundle the source with `python3 web/bundle.py` and upload the resulting ES module to the existing wg-tray-public Worker, preserving its RELEASE_RSA secret and custom domains. Release links update automatically after verification.
+
+## Expiry and recovery
+
+The manifest lasts 90 days. The scheduled job on the 1st and 15th checks whether less than 45 days remain. It verifies the current signature, version and GitHub asset digests before signing exactly the same files again. Only the supplementary renewal.json is replaced. The original signed envelope and packages stay unchanged. The Worker accepts a renewal only for the same version and identical asset records. An expired feed fails closed. Check scheduled Actions after periods of inactivity. If renewal has lapsed, or immutable releases prevent a new attachment, publish a new tested version.

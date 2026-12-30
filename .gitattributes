@@ -4,3 +4,4 @@
 *.ps1 text eol=crlf
 *.ico binary
 wg-tray-update-check text eol=lf
+*.pub text eol=lf

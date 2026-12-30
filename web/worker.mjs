@@ -27,9 +27,12 @@ async function authorize(token, body) {
     Number.isInteger(claims.exp) && claims.exp>now() && claims.nbf<=now()+30 &&
     claims.iat>=now()-600 && claims.iat<=now()+30);
   if (!cachedKeys || now()>=validUntil) {
-    const info=await fetch(issuer+'/.well-known/openid-configuration',{redirect:'error'}).then(r=>r.json());
-    assert(info.issuer===issuer && new URL(info.jwks_uri).origin===issuer);
-    cachedKeys=(await fetch(info.jwks_uri,{redirect:'error'}).then(r=>r.json())).keys;
+    const response=await fetch(issuer+'/.well-known/jwks',{
+      headers:{'User-Agent':'WG-Tray-Release/1.0 (+https://github.com/vaggos-thanos/wg-tray)','Accept':'application/json'},
+      redirect:'manual'
+    });
+    assert(response.ok);
+    cachedKeys=(await response.json()).keys;
     validUntil=now()+600;
   }
   const jwk=cachedKeys.find(k=>k.kid===header.kid && k.kty==='RSA');
@@ -61,19 +64,33 @@ async function sign(req,env) {
   const signature=await crypto.subtle.sign(rsa,key,data);
   return Response.json({payload:to64(data),signature:to64(signature)},{headers:{'Cache-Control':'no-store'}});
 }
-async function latest() {
-  const r=await fetch(origin+'/latest/download/stable.json',{redirect:'follow',cf:{cacheTtl:180,cacheEverything:true}});
+async function readEnvelope(path) {
+  const r=await fetch(origin+path,{redirect:'follow',cf:{cacheTtl:180,cacheEverything:true}});
   assert(r.ok && Number(r.headers.get('content-length'))<65536);
   const e=await r.json();
   const key=await crypto.subtle.importKey('spki',from64(pem.replace(/-----.*-----|\s/g,'')),rsa,false,['verify']);
   assert(await crypto.subtle.verify(rsa,key,from64(e.signature),from64(e.payload)));
   const m=parse(e.payload);
-  assert(m.expires>now() && m.issued<=now()+300 && m.product==='wg-tray' && m.channel==='stable');
+  assert(m.issued<=now()+300 && m.product==='wg-tray' && m.channel==='stable' &&
+     m.schema===1 && m.expires===m.issued+90*86400 && /^[0-9]+\.[0-9]+\.[0-9]+$/.test(m.version));
   return {e,m};
 }
 const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
  'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
  'Cache-Control':'public, max-age=120'};
+async function latest() {
+  const original=await readEnvelope('/latest/download/stable.json');
+  if (original.m.expires<=now()+45*86400) {
+    try {
+      const fresh=await readEnvelope('/download/v'+original.m.version+'/renewal.json');
+      assert(fresh.m.version===original.m.version && fresh.m.expires>now() &&
+        fresh.m.expires>original.m.expires && JSON.stringify(fresh.m.assets)===JSON.stringify(original.m.assets));
+      return fresh;
+    } catch { /* The original is usable only while unexpired. */ }
+  }
+  assert(original.m.expires>now());
+  return original;
+}
 export default {
  async fetch(req,env) {
   const {hostname,pathname}=new URL(req.url);
