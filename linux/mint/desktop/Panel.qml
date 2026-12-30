@@ -234,7 +234,7 @@ Rectangle {
                         ColumnLayout {
                             Layout.fillWidth:true;spacing:1
                             T { text:offer.installed?"Update installed":"Update available";font.pixelSize:16;font.bold:true; Layout.fillWidth:true }
-                            T { text:"v0.5.2   →   v"+backend.nextVersion;color:root.muted; font.pixelSize:13; Layout.fillWidth:true }
+                            T { text:"v0.5.3   →   v"+backend.nextVersion;color:root.muted; font.pixelSize:13; Layout.fillWidth:true }
                         }
                         QQC.AbstractButton {
                             id:updateAction
@@ -306,7 +306,7 @@ Rectangle {
                 RowLayout {
                     visible:root.home;Layout.fillWidth:true;spacing:16
                     T { Layout.fillWidth:true; text:backend.busy&&!backend.ready?"Checking…":!backend.ready?"Unavailable":"↓  "+root.rate(root.total("rxRate"))+"     ↑  "+root.rate(root.total("txRate"));color:root.muted;font.pixelSize:13 }
-                    T { text:"v0.5.2";color:root.muted;font.pixelSize:12 }
+                    T { text:"v0.5.3";color:root.muted;font.pixelSize:12 }
                 }
                 ColumnLayout {
                     id: details
@@ -450,7 +450,7 @@ Rectangle {
                     T { Layout.fillWidth:true;visible:root.diagnosis;wrapMode:Text.Wrap;color:root.muted;font.pixelSize:13
                         text:"wg-quick · "+(backend.ready?backend.activeCount+" active / "+backend.profiles.length+" profiles":"Status unavailable")+"\nIP lookup · "+backend.location.status+"\nProfiles · /etc/wireguard" }
                     Line {}
-                    T { text:"WG Tray 0.5.2";font.bold:true;font.pixelSize:17 }
+                    T { text:"WG Tray 0.5.3";font.bold:true;font.pixelSize:17 }
                     Btn { Layout.fillWidth:true;solid:backend.updateAvailable;text:backend.updateAvailable?"Update to "+backend.nextVersion+"   ›":backend.updateStage==="installed"?"Update installed   ›":"Updates   ›"
                         onClicked:{root.updatePage=true;if(backend.updateStage==="idle")backend.checkUpdates(false)} }
                     Btn { Layout.fillWidth:true;visible:backend.activeCount>0;text:"Disconnect managed tunnels…";enabled:!backend.busy;onClicked:root.disconnectPrompt() }
@@ -493,7 +493,7 @@ Rectangle {
                                 Layout.fillWidth:true;spacing:3
                                 T { Layout.fillWidth:true;font.pixelSize:18;font.bold:true
                                     text:updates.failed?"Update failed":updates.done?"Update installed":updates.progress?(backend.customChannel?"Downloading":"Installing update"):backend.updateAvailable?"Update available":updates.stage==="current"?"Up to date":updates.stage==="saved"?"Download verified":backend.checkingUpdates?"Checking…":"WG Tray updates" }
-                                T { Layout.fillWidth:true;color:root.muted; text:"WG Tray   "+(updates.done?backend.nextVersion:"0.5.2"+(backend.nextVersion?"   →   "+backend.nextVersion:"")) }
+                                T { Layout.fillWidth:true;color:root.muted; text:"WG Tray   "+(updates.done?backend.nextVersion:"0.5.3"+(backend.nextVersion?"   →   "+backend.nextVersion:"")) }
                             }
                         }
                     }

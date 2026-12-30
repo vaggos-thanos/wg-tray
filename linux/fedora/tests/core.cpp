@@ -36,5 +36,9 @@ int main(){
  check(base64("a")=="YQ==","base64 one-byte group");
  check(base64("ab")=="YWI=","base64 two-byte group");
  check(base64(string("\x00\xff",2))=="AP8=","base64 binary exactness");
+ check(activationReason("WG Tray routing: Routing lock permission denied\nPrivateKey = SECRET").find("SELinux")!=string::npos,"specific lock failure");
+ check(activationReason("WG Tray routing: Routing lock busy").find("running")!=string::npos,"busy lock");
+ check(activationReason("Line unrecognized SECRET").find("SECRET")==string::npos,"no journal content");
+ check(activationReason("unknown SECRET").find("SECRET")==string::npos,"safe fallback");
  cout<<checks<<" checks passed\n";
 }

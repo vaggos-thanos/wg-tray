@@ -63,7 +63,7 @@ int main(int argc,char**argv){
   auto p=from_chars(u.data(),u.data()+u.size(),uid);
   if(!validName(name)||(!routing::modeValid(mode)||mode=="original")||p.ec!=errc{}||p.ptr!=u.data()+u.size()||(routing::appMode(mode)?uid==0:uid!=0))fail("Invalid hook parameters");
   umask(077);setenv("LC_ALL","C",1);setenv("PATH","/usr/sbin:/usr/bin",1);
-  Fd lock(open(appstate::Lock,O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600));struct stat st{};if(lock.n<0||fstat(lock.n,&st)||!S_ISREG(st.st_mode)||st.st_uid!=0||(st.st_mode&0077)||flock(lock.n,LOCK_EX))fail("Cannot acquire routing lock");
+  Fd lock(open(appstate::Lock,O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600));routingLock(lock);
   if(op=="check"){preflight(true,mode,uid);}
   else if(op=="up"){if(!if_nametoindex(name.c_str()))fail("Tunnel interface missing");preflight(false,mode,uid);installRules(name,mode,uid);}
   else if(op=="down"){auto s=appstate::read();if(!s.valid){if(access(appstate::State,F_OK)==0)fail("Invalid routing state; manual recovery required");return 0;}if(s.name!=name||s.mode!=mode||s.uid!=uid)fail("Routing state belongs to another profile");if(!cleanup(mode))fail("Application routing cleanup incomplete");}

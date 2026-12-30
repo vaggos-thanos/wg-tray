@@ -1,4 +1,4 @@
-# WG Tray 0.5.2 · Linux
+# WG Tray 0.5.3 · Linux
 
 Native low-resource WireGuard frontend. Fedora KDE Plasma 6 and Linux Mint 22.x amd64 share the same routing and IP-detection implementation. Existing profiles remain in /etc/wireguard, with root-only permissions.
 

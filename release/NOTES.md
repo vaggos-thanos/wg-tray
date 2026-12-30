@@ -1,12 +1,8 @@
-WG Tray 0.5.2
+WG Tray 0.5.3 fixes split-tunnel activation on Fedora 44 with SELinux enforcing. From 0.5.2 click **Update**, approve the package and choose **Reload Plasma** when convenient. Retry the tunnel before starting your selected apps.
 
-The tray checks the signed feed at startup and every 15 minutes while running, even with the popup closed. A yellow **!** marks an available update. Click **Update** on the home screen and approve the system prompt. Automatic checks never start installation. You can turn them off in Settings.
-
-After a verified upgrade, only WG Tray relaunches on Windows and Mint. On Fedora KDE choose **Reload Plasma** or **Later**. WG Tray leaves tunnel services running.
-
-From 0.5.1, use **Settings → Updates → Download & install** once (**Update WG Tray** in Windows Settings). On Mint click **Restart WG Tray** this time. From 0.5.0 or earlier use the previous installer or download action. Custom Linux source channels remain download-only.
-
-Linux now supports routed launch of compatible Flatpaks in Include and Bypass modes. Quit the app completely, select it in **Routing → Apps**, choose **Apply apps**, then **Run** from WG Tray with the tunnel active. Starting it from the desktop does not use this routing group. Snap remains unsupported.
+- Fedora moves routing locks, state and nftables transactions into /run/wg-tray. The RPM installs a scoped SELinux module and a root-only tmpfiles directory. SELinux stays enabled. No profile migration or automatic tunnel restart.
+- Fedora and Mint identify common activation failures with fixed messages. Raw logs and keys stay out of the popup.
+- Windows keeps the 0.5.2 behavior on the shared release channel.
 
 - **Windows 10/11 x64** · Run the EXE. The installer has no Authenticode signature. Keep SmartScreen and UAC enabled.
 - **Fedora 44 KDE x86_64** · Install the RPM with dnf and reload Plasma.

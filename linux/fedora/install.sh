@@ -12,12 +12,12 @@ echo 'Installing build requirements (no tunnel operations)…'
 sudo dnf install -y cmake gcc-c++ make rpm-build redhat-rpm-config python3 qt6-qtbase-devel qt6-qtdeclarative-devel wireguard-tools polkit curl nftables openssl
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work/rpm" "$work/src/wg-tray-0.5.2"
-for f in CMakeLists.txt LICENSE README.md PREVIOUS-README.md src plasmoid polkit tests tools packaging install.sh uninstall.sh; do cp -a -- "$f" "$work/src/wg-tray-0.5.2/"; done
+mkdir -p "$work/rpm" "$work/src/wg-tray-0.5.3"
+for f in CMakeLists.txt LICENSE README.md PREVIOUS-README.md src plasmoid polkit tests tools packaging install.sh uninstall.sh; do cp -a -- "$f" "$work/src/wg-tray-0.5.3/"; done
 mkdir -p "$work/rpm/"{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
-tar -C "$work/src" -czf "$work/rpm/SOURCES/wg-tray-0.5.2.tar.gz" wg-tray-0.5.2
+tar -C "$work/src" -czf "$work/rpm/SOURCES/wg-tray-0.5.3.tar.gz" wg-tray-0.5.3
 rpmbuild -bb --define "_topdir $work/rpm" packaging/wg-tray.spec
-rpmfile=$(find "$work/rpm/RPMS" -type f -name 'wg-tray-0.5.2-*.rpm' ! -name '*debuginfo*' ! -name '*debugsource*' -print -quit)
+rpmfile=$(find "$work/rpm/RPMS" -type f -name 'wg-tray-0.5.3-*.rpm' ! -name '*debuginfo*' ! -name '*debugsource*' -print -quit)
 [[ -f "$rpmfile" ]] || { echo 'RPM not found; stopping.' >&2; exit 1; }
 mkdir -p dist
 cp -- "$rpmfile" dist/

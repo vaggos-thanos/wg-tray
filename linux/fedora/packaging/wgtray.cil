@@ -1,0 +1,15 @@
+; The package creates and labels the private directory via systemd-tmpfiles.
+(type wgtray_runtime_t)
+(typeattributeset file_type (wgtray_runtime_t))
+(typeattributeset non_auth_file_type (wgtray_runtime_t))
+(typeattributeset non_security_file_type (wgtray_runtime_t))
+(typeattributeset pidfile (wgtray_runtime_t))
+(roletype object_r wgtray_runtime_t)
+(filecon "/run/wg-tray(/.*)?" any (system_u object_r wgtray_runtime_t ((s0) (s0))))
+(allow wireguard_t wgtray_runtime_t (dir (getattr search write add_name remove_name)))
+(allow wireguard_t wgtray_runtime_t (file (getattr create open read write lock unlink)))
+; Only inspect the active user slice, never move tasks or change cgroup controls.
+(allow wireguard_t cgroup_t (dir (search getattr)))
+; Fedora runs nft in iptables_t. It must read the one-shot rules transaction.
+(allow iptables_t wgtray_runtime_t (dir (getattr search)))
+(allow iptables_t wgtray_runtime_t (file (getattr open read map)))

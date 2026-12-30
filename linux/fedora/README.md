@@ -1,9 +1,17 @@
-# WG Tray 0.5.2 · Linux
+# WG Tray 0.5.3 · Linux
 
 Native low-resource WireGuard frontend. Fedora KDE Plasma 6 and Linux Mint 22.x amd64 share the same routing and IP-detection implementation. Existing profiles remain in /etc/wireguard, with root-only permissions.
 
 ## Install / upgrade
 Extract the appropriate archive and run `./install.sh` as your ordinary desktop user. The installer builds, runs core tests, creates a local RPM/DEB and installs it. No tunnel operations or config edits during package installation; existing Polkit configuration is retained. Reload the Plasma widget or quit/relaunch the Mint tray. Save work before restarting Plasma. Back up /etc/wireguard securely before testing changes.
+
+## 0.5.3 · Fedora 44 split routing
+
+Use **Update** on the home screen and approve the RPM. Choose **Reload Plasma** when ready. Retry the tunnel before launching apps. No profile edits or VPN restarts are part of installation.
+
+The RPM installs the wgtray SELinux module at priority 200 in the targeted policy store. The systemd tmpfiles entry creates /run/wg-tray as root with mode 0700. The hook can manage its private runtime files and inspect cgroup directory metadata. The nftables domain can read transactions. The module grants no writes to the generic /run type or cgroup controls. Removing the RPM removes the module. Older live state is recognized until disconnect.
+
+To check the installation, run `sudo semodule -lfull | grep wgtray` and `sudo ls -ldZ /run/wg-tray`. Expect wgtray_runtime_t on the directory. Keep SELinux enforcing. Never remove lock or state files while tunnels are running.
 
 ## 0.5.2 · Updates and Flatpak launch
 

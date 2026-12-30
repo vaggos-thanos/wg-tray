@@ -1,5 +1,5 @@
 Name:           wg-tray
-Version:        0.5.2
+Version:        0.5.3
 Release:        1%{?dist}
 Summary:        Independent native Plasma frontend for wg-quick
 License:        MIT
@@ -21,6 +21,8 @@ Requires:       curl
 Requires:       openssl
 Requires:       python3
 Requires:       nftables
+Requires:       policycoreutils
+Requires:       selinux-policy-targeted
 %description
 Native KDE Plasma widget for managing root-owned wg-quick profiles. No permanent helper daemon. Independent software, not affiliated with WireGuard.
 %prep
@@ -32,14 +34,28 @@ Native KDE Plasma widget for managing root-owned wg-quick profiles. No permanent
 %ctest
 %install
 %cmake_install
+install -Dm0644 packaging/wgtray.cil %{buildroot}%{_datadir}/wg-tray/wgtray.cil
+install -Dm0644 packaging/wg-tray.tmpfiles %{buildroot}%{_prefix}/lib/tmpfiles.d/wg-tray.conf
+%post
+/usr/sbin/semodule -s targeted -X 200 -i %{_datadir}/wg-tray/wgtray.cil || exit 1
+/usr/bin/systemd-tmpfiles --create wg-tray.conf || exit 1
+/usr/sbin/restorecon -R /run/wg-tray || exit 1
 %preun
 if [ "$1" -eq 0 ]; then
-  if [ -e /run/wgtray-routing.state ] || ls /run/wgtray-network-*.state >/dev/null 2>&1 || grep -qs '^# WGTRAY-ROUTING ' /etc/wireguard/*.conf; then
+  if ls /run/wg-tray/*.state >/dev/null 2>&1 || [ -e /run/wgtray-routing.state ] || ls /run/wgtray-network-*.state >/dev/null 2>&1 || grep -qs '^# WGTRAY-ROUTING ' /etc/wireguard/*.conf; then
     echo "Restore Original routing and disconnect managed split profiles before uninstalling WG Tray." >&2
     exit 1
   fi
 fi
+%postun
+if [ "$1" -eq 0 ]; then
+  rm -f /run/wg-tray/routing.lock /run/wg-tray/network.lock
+  rmdir /run/wg-tray 2>/dev/null || :
+  /usr/sbin/semodule -s targeted -X 200 -r wgtray || :
+fi
 %files
+%{_datadir}/wg-tray/wgtray.cil
+%{_prefix}/lib/tmpfiles.d/wg-tray.conf
 %license LICENSE
 %doc README.md PREVIOUS-README.md
 %{_libexecdir}/wg-tray-helper
@@ -54,6 +70,8 @@ fi
 %{_datadir}/polkit-1/actions/dev.vaggos.wgtray.policy
 %{_datadir}/icons/hicolor/scalable/apps/dev.vaggos.wgtray.svg
 %changelog
+* Thu Dec 31 2026 WG Tray contributors - 0.5.3-1
+- Isolate split routing runtime files and label them for SELinux.
 * Thu Dec 31 2026 WG Tray contributors - 0.5.2-1
 - Add a gated Flatpak launcher and tray update indicators.
 * Wed Dec 30 2026 WG Tray contributors - 0.5.1-1

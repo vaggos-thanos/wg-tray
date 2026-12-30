@@ -11,8 +11,8 @@ using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-[assembly:System.Reflection.AssemblyVersion("0.5.2.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.5.2.0")]
+[assembly:System.Reflection.AssemblyVersion("0.5.3.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.5.3.0")]
 [assembly:System.Reflection.AssemblyProduct("WG Tray")]
 [assembly:System.Reflection.AssemblyTitle("WG Tray")]
 [assembly:System.Reflection.AssemblyCompany("WG Tray contributors")]

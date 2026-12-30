@@ -15,9 +15,9 @@ bool reservedRule(const string&family){
  istringstream ls(q.out);string l;while(getline(ls,l)){l=trim(l);if(l.rfind(string(appstate::Priority)+":",0)==0||l.rfind(string(appstate::RejectPriority)+":",0)==0)return true;}return false;
 }
 void preflight(bool checkRoutes,const string&mode,unsigned uid){
- if(routing::appMode(mode)&&(access("/sys/fs/cgroup/cgroup.controllers",R_OK)!=0||!appstate::inode(uid)))fail("User routing slice is not active (start wgtrayapps.slice in the local session)");
+ if(routing::appMode(mode)&&(access("/sys/fs/cgroup/cgroup.controllers",F_OK)!=0||!appstate::inode(uid)))fail("User routing slice is not active (start wgtrayapps.slice in the local session)");
  if(access(IP.c_str(),X_OK)!=0||(routing::appMode(mode)&&access(NFT.c_str(),X_OK)!=0))fail("iproute2/nftables is missing");
- if(access(appstate::State,F_OK)==0)fail("Another WG Tray split-routing session exists; disconnect it first");
+ if(access(appstate::statePath(),F_OK)==0)fail("Another WG Tray split-routing session exists; disconnect it first");
  for(size_t i=0;i<2;++i){if((routing::appMode(mode)&&existsTable(i))||reservedRule(families[i]))fail("WG Tray routing resources already in use");
  if(checkRoutes&&mode!="apps-bypass"){auto q=run(IP,{families[i],"-N","route","show","table",routing::appMode(mode)?appstate::Table:appstate::NetTable});if(!trim(q.out).empty())fail("Dedicated routing table already in use");}}
 }
@@ -29,12 +29,12 @@ vector<string> ruleArgs(const string&f,const string&verb,const string&mode,bool 
 bool cleanup(const string&mode){
  bool ok=true;for(size_t i=0;routing::appMode(mode)&&i<2;++i)if(existsTable(i)&&run(NFT,{"delete","table",nfFamilies[i],nfTables[i]}).code)ok=false;
  for(const auto&f:families){run(IP,ruleArgs(f,"del",mode,false));if(routing::appMode(mode))run(IP,ruleArgs(f,"del",mode,true));if(reservedRule(f))ok=false;}
- if(ok&&unlink(appstate::State)!=0&&errno!=ENOENT)ok=false;
+ if(ok&&unlink(appstate::statePath())!=0&&errno!=ENOENT)ok=false;
  return ok;
 }
 void installRules(const string&name,const string&mode,unsigned uid){
  const auto cg=routing::appMode(mode)?appstate::inode(uid):0;if(routing::appMode(mode)&&!cg)fail("Application scope is unavailable");
- Fd state(open(appstate::State,O_CREAT|O_EXCL|O_WRONLY|O_NOFOLLOW|O_CLOEXEC,0600));
+ Fd state(open(appstate::statePath(),O_CREAT|O_EXCL|O_WRONLY|O_NOFOLLOW|O_CLOEXEC,0600));
  if(state.n<0)fail("Routing state already exists");
  try{
   writeFd(state.n,name+" "+mode+" "+to_string(uid)+" "+to_string(cg)+"\n");if(fsync(state.n))fail("Cannot save routing state");
@@ -50,7 +50,7 @@ void installRules(const string&name,const string&mode,unsigned uid){
    rules+="add chain "+t+" verify { type filter hook output priority filter; policy accept; }\n";
    rules+="add rule "+t+" verify meta mark "+appstate::Mark+" oifname "+(mode=="apps-include"?string("!= { \"")+name+"\", \"lo\" }":string("\"")+name+"\"")+" drop\n";
   }
-  char tmp[]="/run/wgtray-nft-XXXXXX";Fd f(mkstemp(tmp));if(f.n<0)fail("Cannot create nft transaction");
+  char tmp[]="/run/wg-tray/nft-XXXXXX";Fd f(mkstemp(tmp));if(f.n<0)fail("Cannot create nft transaction");
   try{writeFd(f.n,rules);must(NFT,{"-c","-f",tmp},"nftables cgroup match is unsupported or conflicts with current rules");must(NFT,{"-f",tmp},"Cannot install application classifier");unlink(tmp);}catch(...){unlink(tmp);throw;}
   if(appstate::inode(uid)!=cg)fail("User scope changed during activation");
  }catch(...){if(!cleanup(mode))fail("Routing activation failed and cleanup incomplete; inspect reserved WG Tray resources");throw;}
@@ -63,10 +63,14 @@ int main(int argc,char**argv){
   auto p=from_chars(u.data(),u.data()+u.size(),uid);
   if(!validName(name)||(!routing::modeValid(mode)||mode=="original")||p.ec!=errc{}||p.ptr!=u.data()+u.size()||(routing::appMode(mode)?uid==0:uid!=0))fail("Invalid hook parameters");
   umask(077);setenv("LC_ALL","C",1);setenv("PATH","/usr/sbin:/usr/bin",1);
-  Fd lock(open(appstate::Lock,O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600));struct stat st{};if(lock.n<0||fstat(lock.n,&st)||!S_ISREG(st.st_mode)||st.st_uid!=0||(st.st_mode&0077)||flock(lock.n,LOCK_EX))fail("Cannot acquire routing lock");
+  if(!appstate::runtimeSafe()){
+   if(access("/run/wg-tray",F_OK)!=0&&errno==ENOENT)fail("Routing runtime missing");
+   fail("Unsafe routing runtime");
+  }
+  Fd lock(open(appstate::Lock,O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600));routingLock(lock);
   if(op=="check"){preflight(true,mode,uid);}
   else if(op=="up"){if(!if_nametoindex(name.c_str()))fail("Tunnel interface missing");preflight(false,mode,uid);installRules(name,mode,uid);}
-  else if(op=="down"){auto s=appstate::read();if(!s.valid){if(access(appstate::State,F_OK)==0)fail("Invalid routing state; manual recovery required");return 0;}if(s.name!=name||s.mode!=mode||s.uid!=uid)fail("Routing state belongs to another profile");if(!cleanup(mode))fail("Application routing cleanup incomplete");}
+  else if(op=="down"){auto s=appstate::read();if(!s.valid){if(access(appstate::statePath(),F_OK)==0)fail("Invalid routing state; manual recovery required");return 0;}if(s.name!=name||s.mode!=mode||s.uid!=uid)fail("Routing state belongs to another profile");if(!cleanup(mode))fail("Application routing cleanup incomplete");}
   else fail("Unknown hook operation");
   return 0;
  }catch(const exception&e){cerr<<"WG Tray routing: "<<e.what()<<'\n';return 1;}

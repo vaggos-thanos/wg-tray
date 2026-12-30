@@ -32,7 +32,7 @@ int main(int argc,char**argv){
   if(geteuid()!=0||argc!=5)fail("Root-only network hook");
   const string op=argv[1],name=argv[2],mode=argv[3];if(!validName(name)||(mode!="networks-include"&&mode!="networks-bypass")||string(argv[4])!="0")fail("Invalid hook parameters");
   umask(077);setenv("LC_ALL","C",1);setenv("PATH","/usr/sbin:/usr/bin",1);
-  Fd lock(open("/run/wgtray-network.lock",O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600));struct stat st{};if(lock.n<0||fstat(lock.n,&st)||!S_ISREG(st.st_mode)||st.st_uid!=0||(st.st_mode&0077)||flock(lock.n,LOCK_EX))fail("Cannot acquire network routing lock");
+  Fd lock(open("/run/wgtray-network.lock",O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600));routingLock(lock);
   const auto slot=routing::networkSlot(name);const auto path=statePath(slot);
   if(op=="check")check(slot,name,true);
   else if(op=="up"){

@@ -53,6 +53,55 @@ bool overlap(const string& a,const string& b){for(auto x:cidrs(a))for(auto y:cid
 // Upstream wg-quick@.service executes wg-quick using the literal %i instance.
 string literalUnit(const string& n){return "wg-quick@"+n+".service";}
 bool unitSafe(const string& n){return n.find_first_of("+=")==string::npos;}
+// No command output is returned to the desktop. Match only fixed descriptions.
+string activationReason(const string& log){
+ const pair<const char*,const char*> reasons[]={
+  {"Routing lock permission denied","Cannot open the routing lock. Check the runtime directory and SELinux."},
+  {"Routing runtime missing","Routing directory missing. Reinstall the WG Tray package."},
+  {"Unsafe routing runtime","Unsafe routing directory. Check root ownership and permissions."},
+  {"Unsafe routing lock","Unsafe lock file. Check root ownership, type and permissions."},
+  {"Routing lock busy","Another routing operation is running. Try again shortly."},
+  {"Cannot acquire routing lock","Cannot acquire the routing lock. Check the runtime directory."},
+  {"Cannot acquire network routing lock","Cannot acquire the network routing lock."},
+  {"User routing slice is not active","Routing group is inactive. Reopen WG Tray in your desktop session."},
+  {"WG Tray routing resources already in use","Routing priorities or nftables tables are in use."},
+  {"Dedicated routing table already in use","The split tunnel routing table is in use."},
+  {"nftables cgroup match","nftables could not verify the app routing rules."},
+  {"Cannot install application classifier","nftables rejected app classification."},
+  {"Cannot install application reject-fallback rule","Could not install the app fallback rule."},
+  {"Cannot install application routing rule","Could not install the app routing rule."},
+  {"RTNETLINK answers: File exists","A network address, interface or route already exists."},
+  {"Temporary failure in name resolution","Could not resolve the VPN endpoint."},
+  {"Key is not the correct length or format","Check the WireGuard key format locally."},
+  {"Line unrecognized","WireGuard rejected a configuration line."},
+  {"Permission denied","Permission denied during activation. Check system policy."}
+ };
+ for(const auto& item:reasons)if(log.find(item.first)!=string::npos)return item.second;
+ return "Check the local wg-quick journal for this tunnel.";
+}
+string activationFailure(const string& unit,long long started){
+ string reason=activationReason("");
+ try{
+  auto r=run("/usr/bin/journalctl",{"--quiet","--no-pager","-b","-u",unit,"--since=@"+to_string(started),"-n","40","-o","cat"});
+  if(!r.code)reason=activationReason(r.out);
+ }catch(const exception&){}
+ return "Activation failed. "+reason;
+}
+[[maybe_unused]] void routingLock(Fd& fd){
+ if(fd.n<0){
+  if(errno==EACCES||errno==EPERM)fail("Routing lock permission denied");
+  if(errno==ENOENT)fail("Routing runtime missing");
+  if(errno==ELOOP)fail("Unsafe routing lock");
+  fail("Cannot acquire routing lock (open errno "+to_string(errno)+")");
+ }
+ struct stat st{};
+ if(fstat(fd.n,&st)||!S_ISREG(st.st_mode)||st.st_uid!=0||st.st_nlink!=1||(st.st_mode&0077))fail("Unsafe routing lock");
+ while(flock(fd.n,LOCK_EX)){
+  if(errno==EINTR)continue;
+  if(errno==EACCES||errno==EPERM)fail("Routing lock permission denied");
+  fail("Cannot acquire routing lock (flock errno "+to_string(errno)+")");
+ }
+}
 bool enabled(const string& n){if(!unitSafe(n))return false;error_code ec;return fs::is_symlink(fs::path("/etc/systemd/system/multi-user.target.wants")/literalUnit(n),ec)||fs::is_symlink(fs::path("/etc/systemd/system/wg-quick.target.wants")/literalUnit(n),ec);}
 struct Stat {unsigned long long rx=0,tx=0,handshake=0;string routes,endpoints;int peers=0,handshaken=0;};
 map<string,Stat> stats(){map<string,Stat> st;for(auto mode:{"latest-handshakes","transfer","allowed-ips","endpoints"}){auto r=run(WG,{"show","all",mode});if(r.code)fail("WireGuard statistics unavailable");istringstream ls(r.out);string line;while(getline(ls,line)){istringstream ss(line);string n,key;if(!(ss>>n>>key))continue;auto& v=st[n];if(string(mode)=="latest-handshakes"){unsigned long long t=0;if(ss>>t){v.peers++;if(t)v.handshaken++;v.handshake=max(v.handshake,t);}}else if(string(mode)=="transfer"){unsigned long long a=0,b=0;if(ss>>a>>b){v.rx+=a;v.tx+=b;}}else{string x;getline(ss,x);if(string(mode)=="allowed-ips")append(v.routes,trim(x));else append(v.endpoints,trim(x));}}}return st;}
@@ -89,7 +138,7 @@ void manage(int d,const vector<string>& v){if(v.size()<2||!validName(v[1]))fail(
  if(routing::appMode(v[2])&&enabled(n))fail("Disable tunnel autostart before application routing");
  auto content=routing::transform(c.content,v[2],readFd(0,32768),uid,n);
  atomicSave(d,n,content,false,c.rev);
- }else if(op=="create"&&v.size()==2){atomicSave(d,n,readFd(0,MaxConfig),true,{});}else if(op=="save"&&v.size()==3){atomicSave(d,n,readFd(0,MaxConfig),false,v[2]);}else if(v.size()==2&&(op=="up"||op=="down"||op=="enable"||op=="disable"||op=="delete")){load(d,n);bool a=activeNames().count(n);bool safe=unitSafe(n);string u=literalUnit(n);if(op=="up"&&!a){auto route=routing::decode(load(d,n).content);if(route.slot>=0&&unsigned(route.slot)!=routing::networkSlot(n))fail("Network routing slot does not match profile; resave routing");if(route.managed&&route.slot<0){auto state=appstate::read();if(state.valid||access(appstate::State,F_OK)==0)fail("Another split-routing session is active or needs cleanup; disconnect it first");if(routing::appMode(route.mode)){unsigned uid=0;auto v=route.uid;auto p=from_chars(v.data(),v.data()+v.size(),uid);if(p.ec!=errc{}||!appstate::inode(uid))fail("Application routing group is missing; start from the local desktop");}}if(if_nametoindex(n.c_str()))fail("A non-WireGuard interface already has this name");if(safe&&run(SYSTEM,{"is-active","--quiet",u}).code==0)fail("systemd unit is active but interface is missing; stop/reset it in terminal first");auto r=safe?run(SYSTEM,{"start",u}):run(QUICK,{"up",n});if(r.code||!activeNames().count(n))fail("Activation failed. Inspect wg-quick/systemd locally; command output hidden to protect secrets");}else if(op=="down"&&a){auto r=safe&&run(SYSTEM,{"is-active","--quiet",u}).code==0?run(SYSTEM,{"stop",u}):run(QUICK,{"down",n});if(r.code||activeNames().count(n))fail("Deactivation failed. Inspect wg-quick/systemd locally");}else if(op=="enable"||op=="disable"){if(op=="enable"&&routing::appMode(routing::decode(load(d,n).content).mode))fail("Application routing requires a user session; boot autostart is disabled");if(!safe)fail("Autostart unsupported for this interface name");if(run(SYSTEM,{op,u}).code)fail("Unable to change autostart");}else if(op=="delete"){if(a)fail("Disconnect before deleting");if(safe&&(enabled(n)||run(SYSTEM,{"is-active","--quiet",u}).code==0))fail("Disable autostart and stop the unit before deleting");if(unlinkat(d,(n+".conf").c_str(),0))fail("Delete failed");if(fsync(d))fail("Deleted but directory sync failed; refresh");}}else fail("Unsupported operation");cout<<"{\"ok\":true}\n";}
+ }else if(op=="create"&&v.size()==2){atomicSave(d,n,readFd(0,MaxConfig),true,{});}else if(op=="save"&&v.size()==3){atomicSave(d,n,readFd(0,MaxConfig),false,v[2]);}else if(v.size()==2&&(op=="up"||op=="down"||op=="enable"||op=="disable"||op=="delete")){load(d,n);bool a=activeNames().count(n);bool safe=unitSafe(n);string u=literalUnit(n);if(op=="up"&&!a){auto route=routing::decode(load(d,n).content);if(route.slot>=0&&unsigned(route.slot)!=routing::networkSlot(n))fail("Network routing slot does not match profile; resave routing");if(route.managed&&route.slot<0){auto state=appstate::read();if(state.valid||access(appstate::State,F_OK)==0)fail("Another split-routing session is active or needs cleanup; disconnect it first");if(routing::appMode(route.mode)){unsigned uid=0;auto v=route.uid;auto p=from_chars(v.data(),v.data()+v.size(),uid);if(p.ec!=errc{}||!appstate::inode(uid))fail("Application routing group is missing; start from the local desktop");}}if(if_nametoindex(n.c_str()))fail("A non-WireGuard interface already has this name");if(safe&&run(SYSTEM,{"is-active","--quiet",u}).code==0)fail("systemd unit is active but interface is missing; stop/reset it in terminal first");auto started=chrono::system_clock::to_time_t(chrono::system_clock::now());auto r=safe?run(SYSTEM,{"start",u}):run(QUICK,{"up",n});if(r.code||!activeNames().count(n))fail(safe?activationFailure(u,started):"Activation failed. Inspect wg-quick locally.");}else if(op=="down"&&a){auto r=safe&&run(SYSTEM,{"is-active","--quiet",u}).code==0?run(SYSTEM,{"stop",u}):run(QUICK,{"down",n});if(r.code||activeNames().count(n))fail("Deactivation failed. Inspect wg-quick/systemd locally");}else if(op=="enable"||op=="disable"){if(op=="enable"&&routing::appMode(routing::decode(load(d,n).content).mode))fail("Application routing requires a user session; boot autostart is disabled");if(!safe)fail("Autostart unsupported for this interface name");if(run(SYSTEM,{op,u}).code)fail("Unable to change autostart");}else if(op=="delete"){if(a)fail("Disconnect before deleting");if(safe&&(enabled(n)||run(SYSTEM,{"is-active","--quiet",u}).code==0))fail("Disable autostart and stop the unit before deleting");if(unlinkat(d,(n+".conf").c_str(),0))fail("Delete failed");if(fsync(d))fail("Deleted but directory sync failed; refresh");}}else fail("Unsupported operation");cout<<"{\"ok\":true}\n";}
 #ifndef WGTRAY_TEST
 int main(int argc,char**argv){try{if(geteuid()!=0)fail("Must run through Polkit");umask(077);setenv("PATH","/usr/sbin:/usr/bin",1);setenv("LC_ALL","C",1);if(chdir("/"))fail("Cannot set working directory");if(argc<2)fail("Missing operation");string category=argv[1];if(category!="inspect"&&category!="manage"&&category!="toggle")fail("Unknown operation");if(category=="inspect"&&argc!=2)fail("Inspect accepts no arguments");if(category=="toggle"&&(argc!=4||(string(argv[2])!="up"&&string(argv[2])!="down")))fail("Toggle accepts only up/down and an interface name");Fd d(open(Dir,O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW));if(d.n<0)fail("Cannot open /etc/wireguard");struct stat st{};if(fstat(d.n,&st)||st.st_uid!=0||(st.st_mode&0022))fail("Unsafe WireGuard directory ownership or permissions");if(flock(d.n,(category=="inspect"?LOCK_SH:LOCK_EX)|LOCK_NB))fail("Another operation is in progress");if(category=="inspect")snapshot(d.n);else{vector<string> v;for(int i=2;i<argc;i++)v.push_back(argv[i]);manage(d.n,v);}return 0;}catch(const exception& e){cout<<"{\"error\":"<<json(e.what())<<"}\n";return 1;}}
 #endif
