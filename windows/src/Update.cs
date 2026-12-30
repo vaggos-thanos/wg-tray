@@ -8,7 +8,7 @@ namespace WGTray {
  public partial class Tray {
   Feed available;
   bool checkingFeed;
-  string feedStatus="v0.4.5 installed";
+  string feedStatus="v0.5.0 installed";
   bool Daily {get{return Convert.ToString(Registry.GetValue(Key,"DailyUpdates",1))!="0";}}
   void FillRelease(){
    if(available==null||page!="update"||url.TextLength>0||digest.TextLength>0)return;
@@ -23,8 +23,8 @@ namespace WGTray {
     Registry.SetValue(Key,"LastUpdateCheck",Feed.Now,RegistryValueKind.QWord);
     var result=await Feed.Check();
     if(quitting||IsDisposed)return;
-    available=Logic.IsNewer(result.Version+".0","0.4.5.0")?result:null;
-    feedStatus=available==null?"v0.4.5 is current":"v"+available.Version+" available";
+    available=Logic.IsNewer(result.Version+".0","0.5.0.0")?result:null;
+    feedStatus=available==null?"v0.5.0 is current":"v"+available.Version+" available";
     FillRelease();
     if(!manual&&available!=null)tray.ShowBalloonTip(5000,"WG Tray update",feedStatus+" · Open Settings to review.",ToolTipIcon.Info);
    }catch{feedStatus="Check failed · try again";}
@@ -73,7 +73,7 @@ namespace WGTray {
      using(var stream=File.OpenRead(file)){
       if(!Logic.Matches(stream,sha))throw new Exception("Installer checksum mismatch. Update cancelled.");
       var v=FileVersionInfo.GetVersionInfo(file);
-      if(v.ProductName!="WG Tray Setup"||!Logic.IsNewer(v.FileVersion,"0.4.5.0"))throw new Exception("This is not a newer WG Tray installer.");
+      if(v.ProductName!="WG Tray Setup"||!Logic.IsNewer(v.FileVersion,"0.5.0.0"))throw new Exception("This is not a newer WG Tray installer.");
       var proc=Process.Start(new ProcessStartInfo(file){UseShellExecute=true,WorkingDirectory=dir});
       if(proc==null)throw new Exception("Could not start setup.");
       proc.Dispose();started=true;

@@ -23,7 +23,7 @@ $wgPage = 'https://www.wireguard.com/install/'
 $wsPage = 'https://wiresock.net/wiresock-secure-connect/download-wiresock-vpn-client/'
 
 $form = New-Object Windows.Forms.Form
-$form.Text = 'WG Tray Setup 0.4.5'
+$form.Text = 'WG Tray Setup 0.5.0'
 $form.StartPosition = 'CenterScreen'
 $form.ClientSize = New-Object Drawing.Size(632, 536)
 $form.MinimumSize = $form.Size
@@ -57,7 +57,7 @@ $logo.SetBounds(18,12,48,48);$form.Controls.Add($logo)
 $title = New-Label 'WG Tray' 75 17 490 40
 $title.Font = New-Object Drawing.Font('Segoe UI', 20, [System.Drawing.FontStyle]::Bold)
 $title.ForeColor=$green
-$subtitle = New-Label 'Install / update  |  Windows 10 and 11 x64  |  v0.4.5' 22 58 588 26
+$subtitle = New-Label 'Install / update  |  Windows 10 and 11 x64  |  v0.5.0' 22 58 588 26
 $subtitle.ForeColor=$muted
 
 $null = New-Label 'WireGuard for Windows  (required)' 22 101 410 23
@@ -94,8 +94,8 @@ $installedExe=Join-Path $env:ProgramFiles 'WG Tray\WGTray.exe'
 $oldVersion=(Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WGTray' -Name DisplayVersion -ErrorAction SilentlyContinue).DisplayVersion
 if(Test-Path -LiteralPath $installedExe){
  $startup.Checked=((Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name WGTray -ErrorAction SilentlyContinue).WGTray -eq ('"'+$installedExe+'" --login'))
- $install.Text=if($oldVersion -eq '0.4.5'){'Repair WG Tray'}else{'Update WG Tray'}
- $subtitle.Text="Installed $oldVersion   →   0.4.5   ·   Profiles and tunnel services are preserved"
+ $install.Text=if($oldVersion -eq '0.5.0'){'Repair WG Tray'}else{'Update WG Tray'}
+ $subtitle.Text="Installed $oldVersion   →   0.5.0   ·   Profiles and tunnel services are preserved"
 }
 function Write-Log([string]$message) {
  $line = ('[{0}] {1}' -f (Get-Date -Format HH:mm:ss), $message)
@@ -139,7 +139,7 @@ function Check-Dependencies {
  else { Set-State $wsStatus $s $red }
  $normal = !(Test-Administrator)
  $script:canInstall = $supported -and ($w -in @('Valid','Missing')) -and (($s -eq 'Valid') -or ($s -eq 'Missing')) -and $normal
- if($oldVersion -and [version]$oldVersion -gt [version]'0.4.5'){$script:canInstall=$false;Write-Log 'A newer WG Tray is already installed. Downgrade blocked.'}
+ if($oldVersion -and [version]$oldVersion -gt [version]'0.5.0'){$script:canInstall=$false;Write-Log 'A newer WG Tray is already installed. Downgrade blocked.'}
  if ($normal -eq $false) { Write-Log 'Close setup and launch the installer normally, not as administrator.' }
  elseif ($script:canInstall) { Write-Log 'Setup installs missing dependencies and updates incompatible WireSock via WinGet or vendor downloads. By installing, you accept applicable vendor and source agreements.' }
  else { Write-Log 'Install blocked until required checks pass.' }

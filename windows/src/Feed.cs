@@ -47,7 +47,7 @@ namespace WGTray {
   public static async Task<byte[]> Get(Uri uri,bool release,int limit){
    using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
      MaxResponseContentBufferSize=limit,Timeout=TimeSpan.FromSeconds(release?90:15)}){
-    client.DefaultRequestHeaders.UserAgent.ParseAdd("WG-Tray/0.4.5 (+https://wgtray.vaggos.dev/)");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("WG-Tray/0.5.0 (+https://wgtray.vaggos.dev/)");
     for(int hop=0;hop<=3;hop++){
      Require(uri.Scheme=="https"&&uri.UserInfo=="");
      using(var r=await client.GetAsync(uri)){

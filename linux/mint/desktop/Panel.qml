@@ -4,12 +4,13 @@ import QtQuick.Controls as QQC
 
 Rectangle {
     id: root
-    color: "#141820"
-    implicitWidth: 405
-    implicitHeight: Math.min(680, Math.max(190, mainColumn.implicitHeight+24))
+    color: light ? "#f8fafc" : "#141820"
+    radius: 12
+    implicitWidth: 380
+    implicitHeight: Math.min(680, Math.max(190, mainColumn.implicitHeight+30))
     property bool keepOpen: backend.busy || formMode !== ""
-    function resetPanel() { closeForm(); showSettings=false }
-    function openSettings() { closeForm(); showSettings=true }
+    function resetPanel() { closeForm(); selected="";showSettings=false;diagnosis=false }
+    function openSettings() { closeForm();selected=""; showSettings=true }
     function disconnectPrompt() { begin("all", "") }
     property string selected: ""
     property string formMode: ""
@@ -19,10 +20,89 @@ Rectangle {
     property string formRev: ""
     property bool acknowledged: false
     property bool showSettings: false
-    property color foreground: "#e4e9ef"
-    property color green: "#65ebae"
-    property color amber: "#e4a63d"
-    property color muted: "#9ba3ae"
+    property bool light: backend.appearance==="Light" || (backend.appearance==="System" && systemPalette.window.hslLightness>0.5)
+    SystemPalette { id: systemPalette }
+    property color foreground: light ? "#131824" : "#f1f5fa"
+    property color green: light ? "#007657" : "#65ebae"
+    property color amber: light ? "#905200" : "#ffc953"
+    property color muted: light ? "#4c5a68" : "#b5bfcb"
+    property color line: light ? "#d2dbe1" : "#343b47"
+    property color field: light ? "#e9eef2" : "#222934"
+    property var tunnel: profile(selected)
+    property bool home: !showSettings && !tunnel && formMode===""
+    property bool detail: !showSettings && !!tunnel && formMode===""
+    property bool more: false
+    property bool diagnosis: false
+    property var samples: []
+    property var active: backend.profiles.filter(function(p){return p.active})
+    property bool recent: backend.ready && active.some(function(p){return p.handshakeAge>=0 && p.handshakeAge<=180})
+    property color tone: backend.error.length ? "#f47078" : !backend.ready ? amber : !active.length ? muted : recent ? green : amber
+    property string status: {
+        if(!backend.ready)return "Status unavailable"
+        if(!active.length)return "Disconnected"
+        if(active.length>1)return active.length+" active tunnels"
+        if(!recent)return active[0].handshakeAge<0?"Waiting for handshake":"Handshake stale"
+        if(active[0].routingMode==="apps-include")return active[0].appCount+" apps selected"
+        return "Connected"
+    }
+    function total(key) { return active.reduce(function(n,p){return n+Number(p[key] || 0)},0) }
+    function rate(n){return backend.formatBytes(Number(n||0))+"/s"}
+    function flip(p) {
+        if(!p.active && p.conflicts)begin("conflict",p.name)
+        else backend.toggle(p.name,!p.active)
+    }
+    onSelectedChanged: { samples=[];more=false }
+    onDetailChanged: samples=[]
+    onFormModeChanged: scroll.contentItem.contentY=0
+    onHomeChanged: scroll.contentItem.contentY=0
+    component T: Text {
+        color: root.foreground; font.pixelSize: 14; textFormat: Text.PlainText
+        elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
+    }
+    component Line: Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: root.line }
+    component Btn: QQC.AbstractButton {
+        id: b
+        property bool solid: false
+        property bool flat: false
+        property int fs: 14
+        property color ink: solid ? (root.light?"white":"#0d2b20") : root.foreground
+        implicitHeight: 38; implicitWidth: Math.max(32,contentItem.implicitWidth+14)
+        opacity: enabled?1:0.45
+        background: Rectangle {
+            radius: 8; color: b.solid?root.green:b.hovered||b.down?root.field:"transparent"
+            border.width: b.flat&&!b.activeFocus?0:1; border.color: b.activeFocus?root.green:b.solid?root.green:root.line
+        }
+        contentItem: T { text: b.text; color: b.ink; horizontalAlignment: Text.AlignHCenter; font.pixelSize: b.fs; font.weight: Font.DemiBold }
+    }
+    component Toggle: QQC.AbstractButton {
+        id: control
+        property bool value: false
+        implicitWidth: 48; implicitHeight: 38; opacity: enabled?1:0.48
+        Accessible.role: Accessible.CheckBox; Accessible.checked: value
+        background: Rectangle {
+            anchors.centerIn: parent; width: 43; height: 24; radius: 12
+            color: control.value?root.green:root.light?"#909dad":"#48505e"
+            border.color: control.activeFocus?root.foreground:"transparent"
+            Rectangle { width: 18; height: 18; radius: 9; x: control.value?22:3; y:3; color:"white" }
+        }
+    }
+    component Option: RowLayout {
+        property string title
+        property alias value: sw.value
+        signal pressed()
+        Layout.fillWidth: true
+        T { text: parent.title; Layout.fillWidth: true }
+        Toggle { id: sw; Accessible.name: parent.title; onClicked: parent.pressed() }
+    }
+    palette.text: foreground
+    palette.buttonText: foreground
+    palette.windowText: foreground
+    palette.button: field
+    palette.window: root.color
+    palette.base: field
+    palette.highlight: green
+    palette.highlightedText: light?"white":"#101921"
+    palette.placeholderText: muted
     function profile(name) {
         for (let i=0; i<backend.profiles.length; ++i)
             if (backend.profiles[i].name === name) return backend.profiles[i]
@@ -42,19 +122,11 @@ Rectangle {
         return false
     }
     function routingText(p) {
-        if (p.routingMode === "networks-include") return "Split · Networks in VPN"
-        if (p.routingMode === "networks-bypass") return "Split · Networks bypass"
-        if (p.routingMode === "apps-include") return p.appCount+" selected · via VPN"
+        if (p.routingMode === "networks-include") return "Private networks"
+        if (p.routingMode === "networks-bypass") return "Network bypass"
+        if (p.routingMode === "apps-include") return p.appCount+" apps only"
         if (p.routingMode === "apps-bypass") return p.appCount+" selected · bypass"
         return p.routingLabel === "original-full" ? "Full tunnel" : "Configured routes"
-    }
-    function statusText(p) {
-        if (p.blocked) return "Unsafe profile permissions"
-        if (!p.active) return "Inactive"
-        if (!p.managed) return "External interface · read only"
-        if (p.handshakeAge < 0) return "Interface up · no handshake yet"
-        if (p.handshakeAge > 180) return "Interface up · last handshake " + Math.floor(p.handshakeAge/60) + " min ago"
-        return "Active · " + (p.addresses || "No assigned IP")
     }
     function statusColor(p) {
         if (p.blocked) return "#ff7777"
@@ -63,7 +135,14 @@ Rectangle {
     }
     Connections {
         target: backend
+        function onChanged() {
+            if(root.selected&&!root.tunnel)root.selected=""
+            if(!backend.ready || !root.detail || !root.tunnel.active || !backend.opened){root.samples=[];return}
+            root.samples=root.samples.slice(-39).concat([Number(root.tunnel.rxRate||0)+Number(root.tunnel.txRate||0)])
+        }
+        function onOpenedChanged(){if(!backend.opened)root.samples=[]}
         function onEditorLoaded(name, content, revision) {
+            if(!backend.opened)return
             root.begin("edit", name)
             root.formText=content; root.formRev=revision
         }
@@ -71,7 +150,7 @@ Rectangle {
     }
         QQC.ScrollView {
             id: scroll
-            anchors.fill: parent; anchors.margins: 10
+            anchors.fill: parent; anchors.margins: 14
             clip: true
             contentWidth: availableWidth
             QQC.ScrollBar.horizontal.policy: QQC.ScrollBar.AlwaysOff
@@ -80,138 +159,201 @@ Rectangle {
                 width: scroll.availableWidth
                 spacing: 9
                 RowLayout {
-                    Layout.fillWidth: true; spacing: 10
-                    Image { Layout.preferredWidth: 44; Layout.preferredHeight: 44; source: backend.logoUrl; fillMode: Image.PreserveAspectFit }
-                    ColumnLayout {
-                        Layout.fillWidth: true; spacing: 2
-                        QQC.Label { textFormat: Text.PlainText; text: backend.updateAvailable ? "WG Tray · Update" : "WG Tray"; font.pixelSize: 19; font.bold: true }
-                        RowLayout {
-                            spacing: 6
-                            Rectangle { width: 8; height: 8; radius: 4; color: !backend.ready ? root.amber : backend.activeCount ? root.green : root.muted }
-                            QQC.Label { textFormat: Text.PlainText; text: !backend.ready ? "Status unavailable" : backend.activeCount===1 ? "1 active tunnel" : backend.activeCount + " active tunnels"; opacity: 0.8; font.pixelSize: 12 }
-                        }
+                    Layout.fillWidth: true; spacing: 9
+                    Image { visible: root.home; Layout.preferredWidth: 38; Layout.preferredHeight: 38; source: backend.logoUrl; fillMode: Image.PreserveAspectFit }
+                    Btn {
+                        visible: !root.home; text:"‹"; fs:30; flat:true; Accessible.name:"Back"
+                        onClicked: { if(root.formMode)root.closeForm(); else root.resetPanel() }
                     }
-                    QQC.ToolButton { icon.name: "document-import"; text: "Import"; display: QQC.AbstractButton.IconOnly; enabled: !backend.busy; onClicked: root.begin("import", "") }
-                    QQC.ToolButton { icon.name: "list-add"; text: "New"; display: QQC.AbstractButton.IconOnly; enabled: !backend.busy; onClicked: { root.begin("new", ""); root.formText="[Interface]\nPrivateKey = \nAddress = \n\n[Peer]\nPublicKey = \nAllowedIPs = \nEndpoint = \n" } }
-                    QQC.ToolButton { icon.name: "configure"; text: "Settings"; display: QQC.AbstractButton.IconOnly; onClicked: { root.closeForm(); root.showSettings=!root.showSettings } }
+                    T {
+                        Layout.fillWidth: true; font.bold: true; font.pixelSize: 20
+                        text: root.showSettings?"Settings":root.formMode==="routing"?"Routing":root.formMode==="conflict"||root.formMode==="startupconflict"?"Routing conflict":root.formMode?"WG Tray":root.detail?root.selected:"WG Tray"
+                    }
+                    Btn { visible: root.home; text:backend.updateAvailable?"Update  ⚙":"⚙"; fs:backend.updateAvailable?15:23; ink:backend.updateAvailable?root.green:root.foreground; flat:true; Accessible.name:"Settings"; onClicked:root.openSettings() }
+                    Toggle {
+                        visible: root.detail; value: !!root.tunnel && root.tunnel.active
+                        enabled: !!root.tunnel && root.tunnel.managed && !root.tunnel.blocked && backend.ready && !backend.busy
+                        Accessible.name: "Switch "+root.selected
+                        onClicked: root.flip(root.tunnel)
+                    }
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: root.foreground; opacity: 0.12 }
                 Rectangle {
-                    id: publicIpCard
-                    visible: root.formMode==="" && !root.showSettings
-                    Layout.fillWidth: true; implicitHeight: publicIpColumn.implicitHeight+22; radius: 9
-                    color: backend.activeCount>0 ? Qt.rgba(root.green.r,root.green.g,root.green.b,0.07) : Qt.rgba(root.foreground.r,root.foreground.g,root.foreground.b,0.035)
-                    border.width: 1
-                    border.color: backend.activeCount>0 ? root.green : Qt.rgba(root.foreground.r,root.foreground.g,root.foreground.b,0.18)
-                    ColumnLayout {
-                        id: publicIpColumn; anchors.fill: parent; anchors.margins: 11; spacing: 6
-                        RowLayout {
-                            Layout.fillWidth: true; spacing: 9
-                            QQC.Label { textFormat: Text.PlainText; text: backend.location.flag; font.pixelSize: 32; font.family: "Noto Color Emoji"; opacity: backend.location.stale ? 0.65 : 1 }
-                            ColumnLayout {
-                                Layout.fillWidth: true; spacing: 2
-                                QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: backend.location.country || "Public IP & location"; font.bold: true; font.pixelSize: 17; elide: Text.ElideRight }
-                                QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: backend.location.ip || "—"; font.pixelSize: 13; wrapMode: Text.WrapAnywhere; opacity: backend.location.stale ? 0.65 : 1 }
+                    visible: root.home; Layout.fillWidth:true; implicitHeight: ipBlock.implicitHeight+24
+                    radius:12; color: Qt.tint(root.color,Qt.rgba(root.tone.r,root.tone.g,root.tone.b,0.09))
+                    border.color:Qt.rgba(root.tone.r,root.tone.g,root.tone.b,0.28)
+                    Canvas {
+                        width: parent.width*0.48; height: parent.height-2; anchors.right: parent.right; y:1
+                        property color tint: root.tone
+                        onTintChanged:requestPaint()
+                        onPaint:{
+                            const ctx=getContext("2d");ctx.clearRect(0,0,width,height)
+                            ctx.strokeStyle=tint;ctx.lineWidth=1
+                            for(let i=0;i<12;i++){
+                                let x=i*7
+                                ctx.globalAlpha=0.07+i*0.012;ctx.beginPath()
+                                ctx.moveTo(x,height);ctx.bezierCurveTo(x+20,height*0.5,x+65,height*0.78,x+76,0);ctx.stroke()
                             }
-                            QQC.ToolButton { icon.name: "edit-copy"; text: "Copy public IP"; display: QQC.AbstractButton.IconOnly; enabled: backend.location.ip.length>0 && !backend.location.stale; onClicked: backend.location.copyIp() }
-                            QQC.ToolButton { icon.name: "view-refresh"; text: "Refresh public IP"; display: QQC.AbstractButton.IconOnly; enabled: backend.location.canRefresh; onClicked: backend.location.refresh() }
                         }
-                        Rectangle { Layout.fillWidth: true; height: 1; color: root.foreground; opacity: 0.12 }
+                    }
+                    ColumnLayout {
+                        id: ipBlock; anchors.left:parent.left;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter;anchors.margins:15;spacing:4
                         RowLayout {
-                            Layout.fillWidth: true; spacing: 6
-                            Rectangle { Layout.preferredWidth: 7; Layout.preferredHeight: 7; radius: 4; color: !backend.ready ? root.amber : backend.activeCount>0 ? root.green : root.muted }
-                            QQC.Label { textFormat: Text.PlainText; text: !backend.ready ? "VPN status unknown" : backend.activeCount>0 ? "VPN active" : "VPN inactive"; color: backend.ready && backend.activeCount>0 ? root.green : root.foreground; font.pixelSize: 11 }
-                            QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; text: backend.location.status; font.pixelSize: 11; opacity: 0.78; wrapMode: Text.Wrap }
+                            spacing:10; Layout.fillWidth:true
+                            Rectangle { implicitWidth:12;implicitHeight:12;radius:6;color:root.tone }
+                            T { text:root.status; Layout.fillWidth:true;font.pixelSize:19;font.bold:true }
+                            Btn { visible:backend.location.enabled; flat:true; fs:18; text:"↻"; implicitHeight:26; Accessible.name:"Refresh public IP"; enabled:backend.location.canRefresh;onClicked:backend.location.refresh() }
                         }
-                        QQC.Label { Layout.fillWidth: true; visible: root.hasActiveAppRouting(); text: "Public IP of WG Tray, not individual applications"; opacity: 0.75; font.pixelSize: 10; wrapMode: Text.Wrap }
-                        QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; visible: backend.location.stale && backend.location.ip.length>0; text: "Last known IP · " + backend.location.updated; font.pixelSize: 10; color: root.amber; wrapMode: Text.Wrap }
+                        RowLayout {
+                            Layout.fillWidth:true
+                            T { Layout.fillWidth:true; color:root.muted; text: !backend.location.enabled?"Public IP disabled":backend.maskIp?"Desktop IP   ••••••••":!backend.location.ip?backend.location.status:(backend.location.stale?"Last IP   ":"Desktop IP   ")+backend.location.ip; wrapMode:Text.WrapAnywhere }
+                            Btn { visible:!backend.maskIp && backend.location.enabled; flat:true; implicitHeight:26; fs:19; text:"⧉"; Accessible.name:"Copy desktop IP"; enabled:!!backend.location.ip && !backend.location.stale;onClicked:backend.location.copyIp() }
+                        }
+                        RowLayout {
+                            visible:backend.location.enabled && !backend.maskIp;Layout.fillWidth:true;spacing:8
+                            Text { text:backend.location.flag; font.family:"Noto Color Emoji"; font.pixelSize:20 }
+                            T { Layout.fillWidth:true; text:backend.location.stale?backend.location.status:backend.location.country; color:backend.location.stale?root.amber:root.foreground }
+                        }
                     }
                 }
-                QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; visible: backend.error.length>0; color: "#ff7777"; text: backend.error; wrapMode: Text.Wrap }
-                QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; visible: backend.notice.length>0; color: root.green; text: backend.notice; wrapMode: Text.Wrap }
-                QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; visible: root.formMode==="" && !root.showSettings && backend.ready && backend.profiles.length===0; text: "No profiles in /etc/wireguard. Import or create one."; wrapMode: Text.Wrap }
-                Repeater {
-                    model: root.formMode==="" && !root.showSettings ? backend.profiles : []
-                    delegate: Rectangle {
-                        id: rowCard
-                        required property var modelData
-                        property var p: modelData
-                        Layout.fillWidth: true; implicitHeight: 67; radius: 9
-                        color: p.active ? Qt.rgba(root.green.r,root.green.g,root.green.b,0.10) : Qt.rgba(root.foreground.r,root.foreground.g,root.foreground.b,0.035)
-                        border.width: 1; border.color: p.active ? root.statusColor(p) : Qt.rgba(root.foreground.r,root.foreground.g,root.foreground.b,0.17)
-                        RowLayout {
-                            anchors.fill: parent; anchors.margins: 10; spacing: 9
-                            Rectangle { Layout.preferredWidth: 10; Layout.preferredHeight: 10; radius: 5; color: root.statusColor(rowCard.p) }
-                            Item {
-                                Layout.fillWidth: true; Layout.fillHeight: true
-                                Column {
-                                    anchors.verticalCenter: parent.verticalCenter; width: parent.width; spacing: 3
-                                    QQC.Label { textFormat: Text.PlainText; text: rowCard.p.name; width: parent.width; elide: Text.ElideRight; font.bold: true; font.pixelSize: 15 }
-                                    QQC.Label { textFormat: Text.PlainText;
-                                        width: parent.width; elide: Text.ElideRight; font.pixelSize: 11; opacity: 0.8
-                                        text: rowCard.p.active && rowCard.p.handshakeAge>=0 && rowCard.p.handshakeAge<=180 && root.selected!==rowCard.p.name ? "↑ " + backend.formatBytes(rowCard.p.txRate) + "/s  ↓ " + backend.formatBytes(rowCard.p.rxRate) + "/s" : root.statusText(rowCard.p)
+                T { visible:root.home && backend.location.enabled && !backend.maskIp && root.hasActiveAppRouting(); Layout.fillWidth:true; color:root.muted; text:"Selected apps may use a different exit IP.";font.pixelSize:12;wrapMode:Text.Wrap }
+                T { visible: !!backend.error; text:backend.error; color:root.light?"#a12034":"#ff8b93"; Layout.fillWidth:true; wrapMode:Text.Wrap }
+                T { visible: !!backend.notice; text:backend.notice; color:root.green; Layout.fillWidth:true; wrapMode:Text.Wrap }
+                RowLayout {
+                    visible:root.home; Layout.fillWidth:true
+                    T { text:"Tunnels";font.pixelSize:17;font.bold:true; Layout.fillWidth:true }
+                    Btn { text:"Import"; flat:true;ink:root.muted; enabled:!backend.busy;onClicked:root.begin("import","") }
+                    Btn { text:"+";flat:true;fs:24; Accessible.name:"New tunnel";enabled:!backend.busy; onClicked:{root.begin("new","");root.formText="[Interface]\nPrivateKey = \nAddress = \n\n[Peer]\nPublicKey = \nAllowedIPs = \nEndpoint = \n"} }
+                }
+                T { visible:root.home && backend.ready && !backend.profiles.length; text:"Import or create your first tunnel."; color:root.muted; Layout.fillWidth:true }
+                ColumnLayout {
+                    Layout.fillWidth:true;spacing:0;visible:root.home
+                    Repeater {
+                        model: root.home ? backend.profiles : []
+                        delegate: Item {
+                            id: rowCard
+                            required property var modelData
+                            property var p: modelData
+                            Layout.fillWidth:true;implicitHeight:66
+                            Rectangle { width:parent.width;height:1;color:root.line }
+                            RowLayout {
+                                anchors.fill: parent; spacing:8
+                                T { Layout.preferredWidth:30; horizontalAlignment: Text.AlignHCenter; font.pixelSize:23; color:root.statusColor(rowCard.p);text:rowCard.p.routingMode.startsWith("apps-")?"⌂":rowCard.p.routingLabel==="original-full"?"◎":"⇄" }
+                                Item {
+                                    Layout.fillWidth:true;Layout.fillHeight:true
+                                    ColumnLayout {
+                                        anchors.verticalCenter:parent.verticalCenter;width:parent.width;spacing:2
+                                        T { Layout.fillWidth:true;text:rowCard.p.name;font.bold:true;font.pixelSize:16 }
+                                        RowLayout {
+                                            Layout.fillWidth:true;spacing:5
+                                            T { Layout.maximumWidth:Math.max(75,rowCard.width-150-icons.count*23); text:rowCard.p.blocked?"Unsafe permissions":!rowCard.p.managed?"External · read only":root.routingText(rowCard.p);font.pixelSize:13;color:root.muted }
+                                            Repeater {
+                                                id: icons
+                                                model:backend.opened && rowCard.p.ownsApps && rowCard.p.appCount?backend.appIcons(rowCard.p.name):[]
+                                                Image { required property string modelData; source:modelData;Layout.preferredWidth:18;Layout.preferredHeight:18;fillMode:Image.PreserveAspectFit }
+                                            }
+                                        }
                                     }
-                                    QQC.Label { width: parent.width; text: root.routingText(rowCard.p); font.pixelSize: 10; opacity: 0.8; elide: Text.ElideRight }
+                                    MouseArea { anchors.fill: parent;cursorShape:Qt.PointingHandCursor;onClicked:root.selected=rowCard.p.name }
                                 }
-                                MouseArea { anchors.fill: parent; onClicked: { root.closeForm(); root.showSettings=false; root.selected=root.selected===rowCard.p.name?"":rowCard.p.name } }
-                            }
-                            QQC.ToolButton { icon.name: "configure"; text: "Routing"; display: QQC.AbstractButton.IconOnly; enabled: rowCard.p.managed && !rowCard.p.blocked && !backend.busy; onClicked: root.begin("routing",rowCard.p.name) }
-                            QQC.Switch {
-                                checked: rowCard.p.active
-                                enabled: backend.ready && !backend.busy && rowCard.p.managed && !rowCard.p.blocked
-                                onToggled: {
-                                    let desired=checked
-                                    checked=Qt.binding(function(){ return rowCard.p.active })
-                                    if (desired && rowCard.p.conflicts) root.begin("conflict", rowCard.p.name)
-                                    else backend.toggle(rowCard.p.name,desired)
+                                Toggle {
+                                    value:rowCard.p.active;Accessible.name:"Switch "+rowCard.p.name
+                                    enabled:backend.ready && !backend.busy && rowCard.p.managed && !rowCard.p.blocked
+                                    onClicked:root.flip(rowCard.p)
                                 }
+                                Btn { text:"›";fs:26;flat:true;ink:root.muted;Accessible.name:"Details "+rowCard.p.name;onClicked:root.selected=rowCard.p.name }
                             }
-                            QQC.ToolButton { icon.name: root.selected===rowCard.p.name ? "go-up" : "go-down"; text: "Details"; display: QQC.AbstractButton.IconOnly; onClicked: { root.closeForm(); root.selected=root.selected===rowCard.p.name?"":rowCard.p.name; root.showSettings=false } }
                         }
                     }
+                    Line {}
                 }
-                Rectangle {
+                RowLayout {
+                    visible:root.home;Layout.fillWidth:true;spacing:16
+                    T { Layout.fillWidth:true; text:backend.busy&&!backend.ready?"Checking…":!backend.ready?"Unavailable":"↓  "+root.rate(root.total("rxRate"))+"     ↑  "+root.rate(root.total("txRate"));color:root.muted;font.pixelSize:13 }
+                    T { text:"v0.5.0";color:root.muted;font.pixelSize:12 }
+                }
+                ColumnLayout {
                     id: details
-                    property var p: root.profile(root.selected)
-                    visible: p!==null && root.formMode==="" && !root.showSettings
-                    Layout.fillWidth: true; implicitHeight: visible?detailsColumn.implicitHeight+22:0; radius: 9
-                    color: Qt.rgba(root.foreground.r,root.foreground.g,root.foreground.b,0.035)
-                    border.color: Qt.rgba(root.foreground.r,root.foreground.g,root.foreground.b,0.18)
-                    ColumnLayout {
-                        id: detailsColumn; anchors.fill: parent; anchors.margins: 11; spacing: 8
-                        RowLayout {
-                            Layout.fillWidth: true
-                            QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: details.p?details.p.name:""; font.bold: true; elide: Text.ElideRight }
-                            QQC.ToolButton { icon.name: "document-edit"; text: "Edit"; display: QQC.AbstractButton.IconOnly; enabled: details.p && details.p.managed && !details.p.active && !details.p.blocked && details.p.routingMode === "original" && !backend.busy; onClicked: backend.edit(root.selected) }
-                            QQC.ToolButton { icon.name: "document-export"; text: "Export"; display: QQC.AbstractButton.IconOnly; enabled: details.p && details.p.managed && !details.p.blocked && !backend.busy; onClicked: root.begin("export",root.selected) }
-                            QQC.ToolButton { icon.name: "edit-delete"; text: "Delete"; display: QQC.AbstractButton.IconOnly; enabled: details.p && details.p.managed && !details.p.active && !details.p.autostart && !details.p.blocked && !backend.busy; onClicked: root.begin("delete",root.selected) }
-                        }
-                        Repeater {
-                            model: details.p ? [
-                                ["Tunnel IP",details.p.addresses || "—"],
-                                ["Latest handshake",details.p.handshakeAge<0?"None":backend.formatDuration(details.p.handshakeAge)+" ago"],
-                                ["Peers",details.p.handshaken+" / "+details.p.peers+" ever handshaken"],
-                                ["Download",backend.formatBytes(details.p.rxRate)+"/s · "+backend.formatBytes(Number(details.p.rx))],
-                                ["Upload",backend.formatBytes(details.p.txRate)+"/s · "+backend.formatBytes(Number(details.p.tx))],
-                                ["Observed uptime",details.p.active?backend.formatDuration(details.p.uptime):"—"],
-                                ["Endpoint",details.p.endpoints||"—"], ["Allowed IPs",details.p.routes||"—"]
-                            ] : []
-                            delegate: RowLayout {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                QQC.Label { textFormat: Text.PlainText; Layout.preferredWidth: 118; text: modelData[0]; opacity: 0.78; font.pixelSize: 12 }
-                                QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: modelData[1]; wrapMode: Text.WrapAnywhere; horizontalAlignment: Text.AlignRight; font.pixelSize: 12 }
+                    property var p: root.tunnel
+                    visible:root.detail; Layout.fillWidth:true;spacing:9
+                    Rectangle {
+                        radius:12;Layout.fillWidth:true;implicitHeight:140
+                        property color tint: details.p?root.statusColor(details.p):root.muted
+                        color:Qt.tint(root.color,Qt.rgba(tint.r,tint.g,tint.b,0.09));border.color:Qt.rgba(tint.r,tint.g,tint.b,0.32)
+                        ColumnLayout {
+                            anchors.fill:parent;anchors.margins:14
+                            RowLayout {
+                                Rectangle { width:11;height:11;radius:6;color:details.p?root.statusColor(details.p):root.muted }
+                                T { Layout.fillWidth:true; font.bold:true;font.pixelSize:17;text:!backend.ready?"Status unavailable":!details.p||!details.p.active?"Disconnected":details.p.handshakeAge<0?"No handshake":details.p.handshakeAge>180?"Handshake stale":"Connected" }
+                                T { text:details.p&&details.p.active?backend.formatDuration(details.p.uptime):"";color:root.muted }
+                            }
+                            Canvas {
+                                id:graph;Layout.fillWidth:true;Layout.fillHeight:true
+                                property var points:root.samples
+                                property color tint: root.green
+                                onPointsChanged:requestPaint()
+                                onTintChanged:requestPaint()
+                                onPaint:{
+                                    const c=getContext("2d");c.clearRect(0,0,width,height)
+                                    if(points.length<2)return
+                                    let top=Math.max(1,Math.max.apply(null,points))
+                                    c.beginPath()
+                                    for(let i=0;i<points.length;i++){
+                                        let x=width*i/(points.length-1),y=height-3-(height-7)*points[i]/top
+                                        if(i)c.lineTo(x,y);else c.moveTo(x,y)
+                                    }
+                                    c.strokeStyle=tint;c.globalAlpha=1;c.lineWidth=2;c.stroke()
+                                    c.lineTo(width,height);c.lineTo(0,height);c.closePath();c.globalAlpha=0.15;c.fillStyle=tint;c.fill()
+                                }
+                                T { anchors.centerIn:parent;visible:root.samples.length<2;text:details.p&&details.p.active?"Sampling traffic…":"No live traffic";color:root.muted;font.pixelSize:12 }
+                            }
+                            RowLayout {
+                                T { Layout.fillWidth:true;text:"↓  "+root.rate(details.p?details.p.rxRate:0) }
+                                T { Layout.fillWidth:true;text:"↑  "+root.rate(details.p?details.p.txRate:0) }
                             }
                         }
-                        QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; visible: details.p && !!details.p.conflicts; text: details.p?"Possible routing conflict: "+details.p.conflicts:""; color: root.amber; wrapMode: Text.Wrap }
-                        QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; visible: details.p && details.p.hooks; text: "Contains root-executed wg-quick hooks"; color: root.amber; wrapMode: Text.Wrap }
-                        QQC.Label { Layout.fillWidth: true; visible: details.p && details.p.legacyRouting; text: "Legacy split routing: disconnect and resave Routing to enable multiple network profiles."; color: root.amber; wrapMode: Text.Wrap }
+                    }
+                    RowLayout {
+                        T { Layout.fillWidth:true;text:"Last handshake" }
+                        T { text:details.p&&details.p.handshakeAge>=0?backend.formatDuration(details.p.handshakeAge)+" ago":"None";color:root.muted }
+                    }
+                    Line {}
+                    Btn { Layout.fillWidth:true;text:"Routing   ·   "+(details.p?root.routingText(details.p):"")+"   ›";enabled:!!details.p&&details.p.managed&&!details.p.blocked&&!backend.busy;onClicked:root.begin("routing",root.selected) }
+                    Option {
+                        title:details.p&&details.p.routingMode.startsWith("apps-")?"Start at login":"Start at boot"
+                        value:!!details.p && details.p.autostart
+                        enabled:!!details.p&&details.p.managed&&details.p.autostartSupported&&!details.p.blocked&&!backend.busy
+                        onPressed:{if(!value && details.p.startupConflicts)root.begin("startupconflict",root.selected);else backend.autostart(root.selected,!value)}
+                    }
+                    T { visible:!!details.p&&!!details.p.conflicts;text:details.p?"Conflict with "+details.p.conflicts:"";color:root.amber;Layout.fillWidth:true;wrapMode:Text.Wrap }
+                    T { visible:!!details.p&&!!details.p.hooks;text:"Contains root-executed wg-quick hooks";color:root.amber;Layout.fillWidth:true;wrapMode:Text.Wrap }
+                    T { visible:!!details.p&&!!details.p.legacyRouting;text:"Legacy split routing. Disconnect and save routing again to migrate.";color:root.amber;Layout.fillWidth:true;wrapMode:Text.Wrap }
+                    Btn { Layout.fillWidth:true; text:root.more?"Hide configuration  ∧":"Configuration  ›";onClicked:root.more=!root.more }
+                    ColumnLayout {
+                        visible:root.more;Layout.fillWidth:true
+                        Repeater {
+                            model:details.p?[
+                                ["Tunnel IP",backend.maskIp?"Hidden":details.p.addresses||"—"],
+                                ["Peers",details.p.handshaken+" / "+details.p.peers+" handshaken"],
+                                ["Downloaded",backend.formatBytes(Number(details.p.rx||0))],
+                                ["Uploaded",backend.formatBytes(Number(details.p.tx||0))],
+                                ["Observed uptime",details.p.active?backend.formatDuration(details.p.uptime):"—"],
+                                ["Endpoint",backend.maskIp?"Hidden":details.p.endpoints||"—"],
+                                ["Allowed IPs",backend.maskIp?"Hidden":details.p.routes||"—"]]:[]
+                            delegate:RowLayout {
+                                required property var modelData
+                                Layout.fillWidth:true
+                                T { Layout.preferredWidth:116;text:modelData[0];font.pixelSize:12;color:root.muted }
+                                T { Layout.fillWidth:true;text:modelData[1];font.pixelSize:12;horizontalAlignment:Text.AlignRight;wrapMode:Text.WrapAnywhere }
+                            }
+                        }
                         RowLayout {
-                            Layout.fillWidth: true
-                            QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: details.p && details.p.routingMode.indexOf("apps-")===0 ? "Connect at login" : "Connect on boot" }
-                            QQC.Switch { checked: details.p?details.p.autostart:false; enabled: details.p && details.p.managed && details.p.autostartSupported && !details.p.blocked && !backend.busy; onToggled: { let desired=checked; checked=Qt.binding(function(){ return details.p ? details.p.autostart : false }); if(desired && details.p.startupConflicts) root.begin("startupconflict",root.selected); else backend.autostart(root.selected,desired) } }
+                            enabled:!!details.p&&details.p.managed&&!details.p.blocked&&!backend.busy
+                            Btn { text:"Edit";Layout.fillWidth:true;enabled:!!details.p&&!details.p.active&&details.p.routingMode==="original";onClicked:backend.edit(root.selected) }
+                            Btn { text:"Export";Layout.fillWidth:true;onClicked:root.begin("export",root.selected) }
+                            Btn { text:"Delete";Layout.fillWidth:true;enabled:!!details.p&&!details.p.active&&!details.p.autostart;onClicked:root.begin("delete",root.selected) }
                         }
                     }
+                    Btn { text:"↻   Reconnect";Layout.fillWidth:true;visible:!!details.p&&details.p.active&&details.p.managed;enabled:backend.ready&&!backend.busy&&!!details.p&&!details.p.blocked;onClicked:root.begin("reconnect",root.selected) }
                 }
                 Loader {
                     Layout.fillWidth: true; active: root.formMode==="routing" && root.profile(root.formName)!==null
@@ -219,6 +361,7 @@ Rectangle {
                     sourceComponent: RoutingEditor {
                         controller: backend
                         profile: root.profile(root.formName)
+                        foreground: root.foreground
                         accent: root.green
                         warning: root.amber
                         onCloseRequested: root.closeForm()
@@ -226,22 +369,24 @@ Rectangle {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true; visible: root.formMode!=="" && root.formMode!=="routing"; spacing: 7
-                    QQC.Label { textFormat: Text.PlainText; text: ({"new":"Create profile","edit":"Edit profile","import":"Import configuration","export":"Export configuration","delete":"Delete profile","all":"Disconnect managed tunnels","conflict":"Possible routing conflict","startupconflict":"Startup routing conflict"})[root.formMode]||""; font.bold: true; font.pixelSize: 16 }
+                    QQC.Label { visible:root.formMode!=="conflict"&&root.formMode!=="startupconflict"; textFormat: Text.PlainText; text: ({"reconnect":"Reconnect tunnel","new":"Create profile","edit":"Edit profile","import":"Import configuration","export":"Export configuration","delete":"Delete profile","all":"Disconnect managed tunnels","conflict":"Possible routing conflict","startupconflict":"Startup routing conflict"})[root.formMode]||""; font.bold: true; font.pixelSize: 16 }
                     QQC.TextField { Layout.fillWidth: true; visible: root.formMode==="new"||root.formMode==="import"; placeholderText: "Interface name (1–15 characters)"; text: root.formName; onTextEdited: root.formName=text }
                     QQC.TextField { Layout.fillWidth: true; visible: root.formMode==="import"||root.formMode==="export"; placeholderText: "/home/user/Downloads/profile.conf"; text: root.formPath; onTextEdited: root.formPath=text }
                     QQC.TextArea { Layout.fillWidth: true; Layout.preferredHeight: 205; visible: root.formMode==="new"||root.formMode==="edit"; text: root.formText; onTextChanged: if(visible) root.formText=text; font.family: "monospace"; font.pixelSize: 12; wrapMode: TextEdit.Wrap; selectByMouse: true; placeholderText: "WireGuard configuration" }
-                    QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; visible: root.formMode==="delete"||root.formMode==="all"||root.formMode==="conflict"||root.formMode==="startupconflict"||root.formMode==="export"; wrapMode: Text.Wrap; text: root.formMode==="delete"?"Permanently remove "+root.formName+".conf?":root.formMode==="all"?"Disconnect all managed active tunnels? External interfaces are not modified.":root.formMode==="conflict"?"Routes or routing resources may conflict with another active tunnel. Continue only if intentional.":root.formMode==="startupconflict"?"One or more startup profiles may conflict. Enable anyway only if intentional.":"Export contains private keys. Existing files are never overwritten." }
+                    QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; visible: root.formMode==="reconnect"||root.formMode==="delete"||root.formMode==="all"||root.formMode==="conflict"||root.formMode==="startupconflict"||root.formMode==="export"; wrapMode: Text.Wrap; color:root.formMode==="conflict"||root.formMode==="startupconflict"?root.amber:root.foreground; text: root.formMode==="reconnect"?"Reconnect "+root.formName+"? Traffic may use the regular network during restart.":root.formMode==="delete"?"Permanently remove "+root.formName+".conf?":root.formMode==="all"?"Disconnect all managed active tunnels? External interfaces are not modified.":root.formMode==="conflict"?"Starting "+root.formName+" may conflict with "+((root.profile(root.formName)||{}).conflicts||"another route")+". Traffic could use the wrong tunnel.":root.formMode==="startupconflict"?"Starting "+root.formName+" may conflict with "+((root.profile(root.formName)||{}).startupConflicts||"another startup profile")+". Review startup order.":"Export contains private keys. Existing files are never overwritten." }
                     QQC.CheckBox { Layout.fillWidth: true; visible: root.formMode==="new"||root.formMode==="edit"||root.formMode==="import"; text: "I trust this config and any root hooks"; checked: root.acknowledged; onToggled: root.acknowledged=checked }
                     RowLayout {
                         Layout.fillWidth: true
-                        QQC.Button { text: "Cancel"; onClicked: root.closeForm() }
+                        Btn { text: "Cancel"; onClicked: root.closeForm() }
                         Item { Layout.fillWidth: true }
-                        QQC.Button {
-                            text: ({"new":"Create","edit":"Save","import":"Import","export":"Export","delete":"Delete","all":"Disconnect","conflict":"Connect anyway","startupconflict":"Enable anyway"})[root.formMode]||"Apply"
+                        Btn {
+                            solid:true
+                            text: ({"reconnect":"Reconnect","new":"Create","edit":"Save","import":"Import","export":"Export","delete":"Delete","all":"Disconnect","conflict":"Connect anyway","startupconflict":"Enable anyway"})[root.formMode]||"Apply"
                             enabled: !backend.busy && (!(root.formMode==="new"||root.formMode==="edit"||root.formMode==="import")||root.acknowledged)
                             onClicked: {
                                 let m=root.formMode, n=root.formName, path=root.formPath
-                                if (m==="new") backend.create(n,root.formText)
+                                if (m==="reconnect") {root.closeForm();backend.reconnect(n)}
+                                else if (m==="new") backend.create(n,root.formText)
                                 else if (m==="edit") backend.save(n,root.formText,root.formRev)
                                 else if (m==="import") backend.importFile(n,path)
                                 else if (m==="export") { backend.exportFile(n,path); root.closeForm() }
@@ -254,26 +399,28 @@ Rectangle {
                     }
                 }
                 ColumnLayout {
-                    Layout.fillWidth: true; visible: root.showSettings && root.formMode===""
-                    QQC.Label { textFormat: Text.PlainText; text: "Settings"; font.bold: true }
+                    Layout.fillWidth:true;visible:root.showSettings&&root.formMode==="";spacing:8
+                    Btn { Layout.fillWidth:true;text:"Theme   ·   "+backend.appearance+"   ›"; onClicked: backend.appearance=backend.appearance==="Dark"?"Light":backend.appearance==="Light"?"System":"Dark" }
+                    Option {title:"Show public IP";value:backend.location.enabled;onPressed:backend.location.enabled=!value}
+                    T { Layout.fillWidth:true;wrapMode:Text.Wrap;text:"ip-api.com sees the desktop IP over HTTP. App traffic can use another exit.";font.pixelSize:12;color:root.muted }
+                    Option {title:"Hide IP on screen";value:backend.maskIp;onPressed:backend.maskIp=!value}
+                    Option {title:"Daily update check";value:backend.autoUpdates;onPressed:backend.autoUpdates=!value}
+                    Line {}
                     RowLayout {
-                        Layout.fillWidth: true
-                        QQC.Label { text: "WG Tray 0.4.5"; Layout.fillWidth: true }
-                        QQC.Button { text: "Check updates"; enabled: !backend.checkingUpdates; onClicked: backend.checkUpdates(false) }
-                        QQC.Button { text: "Download"; visible: backend.updateAvailable; enabled: !backend.checkingUpdates; onClicked: backend.checkUpdates(true) }
+                        T { text:"Refresh while open (s)";Layout.fillWidth:true }
+                        QQC.SpinBox { from:2;to:30;value:backend.refreshSeconds;onValueModified:backend.refreshSeconds=value }
                     }
-                    QQC.Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: backend.updateMessage; visible: text.length>0; wrapMode: Text.WrapAnywhere; font.pixelSize: 12 }
-                    QQC.CheckBox { text: "Check for updates daily on open"; checked: backend.autoUpdates; onToggled: backend.autoUpdates=checked }
-
-                    RowLayout { Layout.fillWidth: true; QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: "Public IP and country" } QQC.Switch { checked: backend.location.enabled; onToggled: backend.location.enabled=checked } }
-                    QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: "Public IP lookup uses ip-api.com over HTTP. The provider sees your egress IP; location is approximate and does not prove VPN protection. Refreshes on tunnel changes and every 60 s while open."; wrapMode: Text.Wrap; opacity: 0.8; font.pixelSize: 11 }
-                    RowLayout { Layout.fillWidth: true; QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: "Refresh while popup is open (s)" } QQC.SpinBox { from: 2; to: 30; value: backend.refreshSeconds; onValueModified: backend.refreshSeconds=value } }
-                    QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: "No periodic refresh with popup closed. Profiles: /etc/wireguard. Independent frontend; not affiliated with WireGuard."; wrapMode: Text.Wrap; opacity: 0.8; font.pixelSize: 11 }
-                    QQC.Button { text: "Disconnect managed tunnels…"; enabled: backend.activeCount>0 && !backend.busy; onClicked: root.begin("all","") }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    QQC.Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: backend.busy?"Working…":"wg-quick · v0.4.5"; opacity: 0.6; font.pixelSize: 11 }
+                    Btn { Layout.fillWidth:true;text:"Diagnostics   "+(root.diagnosis?"∧":"›");onClicked:root.diagnosis=!root.diagnosis }
+                    T { Layout.fillWidth:true;visible:root.diagnosis;wrapMode:Text.Wrap;color:root.muted;font.pixelSize:13
+                        text:"wg-quick · "+(backend.ready?backend.activeCount+" active / "+backend.profiles.length+" profiles":"Status unavailable")+"\nIP lookup · "+backend.location.status+"\nProfiles · /etc/wireguard" }
+                    Line {}
+                    T { text:"WG Tray 0.5.0";font.bold:true;font.pixelSize:17 }
+                    T { Layout.fillWidth:true;text:backend.updateMessage||"Signed release channel";color:root.muted;wrapMode:Text.Wrap;font.pixelSize:13 }
+                    RowLayout {
+                        Btn { Layout.fillWidth:true; text:"Check for updates";enabled:!backend.checkingUpdates;onClicked:backend.checkUpdates(false) }
+                        Btn { Layout.fillWidth:true;visible:backend.updateAvailable;text:"Download";solid:true;enabled:!backend.checkingUpdates;onClicked:backend.checkUpdates(true) }
+                    }
+                    Btn { Layout.fillWidth:true;visible:backend.activeCount>0;text:"Disconnect managed tunnels…";enabled:!backend.busy;onClicked:root.disconnectPrompt() }
                 }
             }
         }

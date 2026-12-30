@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
-CURRENT="0.4.5"
+CURRENT="0.5.0"
 CHANNEL=Path("/etc/wg-tray")
 TARGET="mint"
 LIMIT=16*1024*1024

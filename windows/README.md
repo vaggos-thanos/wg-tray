@@ -1,6 +1,12 @@
-# WG Tray 0.4.5 · Windows x64
+# WG Tray 0.5.0 · Windows x64
 
-Run WG-Tray-0.4.5-Setup-x64.exe normally on Windows 10/11 x64. No extraction, SDK, NSIS installation or compiler is required for end users. This is a precompiled, unsigned test release. Verify the SHA-256 against the release you trust. Do not disable SmartScreen, UAC, driver signing or managed execution policies. Windows PowerShell 5.1 and permission to run local scripts are required. The installer uses a 32-bit NSIS bootstrap to launch the native 64-bit wizard.
+Run WG-Tray-0.5.0-Setup-x64.exe normally on Windows 10/11 x64. No extraction, SDK, NSIS installation or compiler is required for end users. This is a precompiled, unsigned test release. Verify the SHA-256 against the release you trust. Do not disable SmartScreen, UAC, driver signing or managed execution policies. Windows PowerShell 5.1 and permission to run local scripts are required. The installer uses a 32-bit NSIS bootstrap to launch the native 64-bit wizard.
+
+## 0.5.0 · Traffic and reconnect
+
+The footer shows the installed version. For active native tunnels, WG Tray matches Windows WireGuard adapters by name and samples byte counters while Home or a tunnel detail view is visible. The graph shows combined download and upload rates. Last handshake uses the newest peer timestamp if the standard user can read it. WireSock metrics and inaccessible counters show as unavailable. No elevation is requested for statistics.
+
+Use **Settings → Hide IP on screen** to mask the address and location. Disable **Show public IP** to stop lookup requests. **Diagnostics** shows profile counts and backend status. **Reconnect** is available for active, locally managed profiles. The connection gap can expose traffic on the normal network. Check the state after a failed restart.
 
 ## 0.4.5 · Signed update discovery
 

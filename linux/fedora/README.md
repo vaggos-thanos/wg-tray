@@ -1,9 +1,19 @@
-# WG Tray 0.4.5 · Linux
+# WG Tray 0.5.0 · Linux
 
 Native low-resource WireGuard frontend. Fedora KDE Plasma 6 and Linux Mint 22.x amd64 share the same routing and IP-detection implementation. Existing profiles remain in /etc/wireguard, with root-only permissions.
 
 ## Install / upgrade
 Extract the appropriate archive and run `./install.sh` as your ordinary desktop user. The installer builds, runs core tests, creates a local RPM/DEB and installs it. No tunnel operations or config edits during package installation; existing Polkit configuration is retained. Reload the Plasma widget or quit/relaunch the Mint tray. Save work before restarting Plasma. Back up /etc/wireguard securely before testing changes.
+
+## 0.5.0
+
+The compact popup shows the installed version, switches and aggregate rates. Select a tunnel for its recent traffic, handshake, startup, routing and configuration. Uptime is measured from the first observation. A recent handshake alone cannot verify the route used by a particular app.
+
+**Settings** includes System, Light and Dark themes, diagnostics, a 2–30 second sampling interval while open, and separate controls for masking the IP and disabling lookup. The geographic lookup now shows city and country code when available. Masking leaves requests enabled. Configuration editors and exported files can still contain private addresses and keys.
+
+**Reconnect** briefly stops an active managed tunnel. Traffic could leave via the regular network during the gap. A changed revision or conflicting route can leave the tunnel off. Inspect the result before resuming sensitive traffic.
+
+Use **Settings → Check for updates** and **Download** on 0.4.5 or later. Install the verified package with your package manager and reload the desktop widget or tray. The footer should show v0.5.0.
 
 ## 0.4.4 changes
 

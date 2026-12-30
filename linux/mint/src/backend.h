@@ -12,6 +12,8 @@
 #include "geolookup.h"
 class Backend : public QObject {
  Q_OBJECT
+ Q_PROPERTY(QString appearance READ appearance WRITE setAppearance NOTIFY prefsChanged)
+ Q_PROPERTY(bool maskIp READ maskIp WRITE setMaskIp NOTIFY prefsChanged)
  Q_PROPERTY(bool autoUpdates READ autoUpdates WRITE setAutoUpdates NOTIFY updateChanged)
  Q_PROPERTY(QString updateMessage READ updateMessage NOTIFY updateChanged)
  Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY updateChanged)
@@ -30,6 +32,12 @@ public:
  explicit Backend(QObject* parent=nullptr); ~Backend() override;
  QObject* location(){return &m_geo;}
  QUrl logoUrl() const;
+ QString appearance()const;
+ void setAppearance(const QString&);
+ bool maskIp()const;
+ void setMaskIp(bool);
+ Q_INVOKABLE void reconnect(const QString&);
+ Q_INVOKABLE QStringList appIcons(const QString&);
  bool autoUpdates()const;
  void setAutoUpdates(bool enabled);
  QString updateMessage()const{return m_updateMessage;}
@@ -41,10 +49,13 @@ public:
  Q_INVOKABLE bool saveApps(const QString &name,const QString &mode,const QString &revision,const QStringList &previous,const QStringList &apps);
  Q_INVOKABLE QVariantList installedApps() const; Q_INVOKABLE bool addManualApp(const QString&); Q_INVOKABLE QStringList selectedApps(const QString&) const; Q_INVOKABLE void saveRouting(const QString&,const QString&,const QString&,const QString&,const QStringList&); Q_INVOKABLE void launchRoutedApp(const QString&,const QString&);
  Q_INVOKABLE void refresh(); Q_INVOKABLE void toggle(const QString&,bool); Q_INVOKABLE void autostart(const QString&,bool); Q_INVOKABLE void remove(const QString&); Q_INVOKABLE void edit(const QString&); Q_INVOKABLE void create(const QString&,const QString&); Q_INVOKABLE void save(const QString&,const QString&,const QString&); Q_INVOKABLE void importFile(const QString&,const QString&); Q_INVOKABLE void exportFile(const QString&,const QString&); Q_INVOKABLE void disconnectAll(); Q_INVOKABLE void clearMessage(); Q_INVOKABLE QString formatBytes(double) const; Q_INVOKABLE QString formatDuration(double) const;
-signals: void updateChanged(); void logoChanged(); void changed(); void busyChanged(); void errorChanged(); void noticeChanged(); void openedChanged(); void refreshSecondsChanged(); void editorLoaded(QString name,QString content,QString revision); void editorSaved();
+signals: void prefsChanged(); void updateChanged(); void logoChanged(); void changed(); void busyChanged(); void errorChanged(); void noticeChanged(); void openedChanged(); void refreshSecondsChanged(); void editorLoaded(QString name,QString content,QString revision); void editorSaved();
 private:
  void launch(const QStringList&,const QByteArray& data={},const QString& op={},const QString& name={},const QString& path={}); void finish(int,QProcess::ExitStatus); void setError(const QString&); void setNotice(const QString&); void apply(const QJsonObject&); void networkEvent(); void queueRefresh(); void manage(const QString&,const QString&,const QStringList& extra={},const QByteArray& data={},const QString& path={}); void nextDisconnect(); void doLaunchRoutedApp(const QString&,const QString&); void prepareScope(const QString&); void scopeFinished(bool); void loginStartup(); QVariantMap findProfile(const QString&) const;
  QString m_updateMessage,m_nextVersion;
+ QString m_reconnect,m_reconnectRev;
+ QHash<QString,QString> m_icons;
+ bool m_iconsLoaded=false;
  bool m_checkingUpdates=false;
  QProcess m_scope; QTimer m_scopeTimer; QString m_scopeName,m_launchProfile,m_launchId; QStringList m_routeApps; QString m_routeMode; bool m_loginChecked=false; qint64 m_ignoreRouteUntil=0;
  GeoLookup m_geo; bool m_geoAwaitInspect=false,m_geoActionSucceeded=false,m_geoHaveBaseline=false;

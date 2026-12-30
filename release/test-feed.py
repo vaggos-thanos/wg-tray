@@ -18,9 +18,9 @@ with tempfile.TemporaryDirectory() as tmp:
     run('openssl','pkey','-in',key,'-pubout','-out',public)
     feed="https://updates.example.org/stable.json"
     (root/'feed-url').write_text(feed)
-    for name in ['wg-tray-0.4.6.tar.gz','wg-tray-mint-0.4.6.tar.gz']:
+    for name in ['wg-tray-0.5.1.tar.gz','wg-tray-mint-0.5.1.tar.gz']:
         (assets/name).write_bytes(('dummy '+name).encode())
-    run(sys.executable,here/'sign-release.py','0.4.6','https://example.org/files',assets,key)
+    run(sys.executable,here/'sign-release.py','0.5.1','https://example.org/files',assets,key)
     for script in sys.argv[1:] or [here/'wg-tray-update-check']:
         d=runpy.run_path(str(script))
         check=d['check'];url=d['url']
@@ -30,10 +30,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 url(address)
                 return payload if address==feed else (assets/address.rsplit('/',1)[1]).read_bytes()
             check.__globals__['fetch']=mock
-            assert check(root,target)['version']=='0.4.6'
+            assert check(root,target)['version']=='0.5.1'
             dest=root/'downloads'
-            grab=lambda:check(root,target,(dest,'0.4.6'))
-            reject(lambda:check(root,target,(dest,'0.4.7')))
+            grab=lambda:check(root,target,(dest,'0.5.1'))
+            reject(lambda:check(root,target,(dest,'0.5.2')))
             assert 'Verified' in grab()['message']
             reject(grab)
             for x in dest.iterdir():x.unlink()
@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 time.time=lambda:before()+94*86400
                 reject(grab)
             finally:time.time=before
-            check.__globals__['CURRENT']='0.4.6'
+            check.__globals__['CURRENT']='0.5.1'
             assert 'version' not in check(root,target)
-            check.__globals__['CURRENT']='0.4.5'
+            check.__globals__['CURRENT']='0.5.0'
             print(target,'verified download, version, overwrite, signature, digest, HTTPS and expiry guards PASS')

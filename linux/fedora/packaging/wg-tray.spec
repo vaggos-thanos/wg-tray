@@ -1,5 +1,5 @@
 Name:           wg-tray
-Version:        0.4.5
+Version:        0.5.0
 Release:        1%{?dist}
 Summary:        Independent native Plasma frontend for wg-quick
 License:        MIT
@@ -51,6 +51,8 @@ fi
 %{_datadir}/polkit-1/actions/dev.vaggos.wgtray.policy
 %{_datadir}/icons/hicolor/scalable/apps/dev.vaggos.wgtray.svg
 %changelog
+* Wed Dec 30 2026 WG Tray contributors - 0.5.0-1
+- New compact panel, per-tunnel traffic and routing controls.
 * Wed Dec 30 2026 WG Tray contributors - 0.4.5-1
 - Verified update checks and native package downloads.
 * Wed Dec 30 2026 WG Tray contributors - 0.4.4-1

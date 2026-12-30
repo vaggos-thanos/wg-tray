@@ -12,16 +12,16 @@ class CoreTests{
   using(var rsa=new System.Security.Cryptography.RSACryptoServiceProvider(2048)){
    rsa.PersistKeyInCsp=false;
    var k=rsa.ExportParameters(false);
-   string name="WG-Tray-0.4.6-Setup-x64.exe";
-   var item=new Feed.Item{name=name,url="https://github.com/vaggos-thanos/wg-tray/releases/download/v0.4.6/"+name,sha256=new string('a',64)};
-   var m=new Feed.Document{product="wg-tray",channel="stable",schema=1,version="0.4.6",issued=1000,expires=2000,assets=new Dictionary<string,Feed.Item>{{"windows",item}}};
+   string name="WG-Tray-0.5.0-Setup-x64.exe";
+   var item=new Feed.Item{name=name,url="https://github.com/vaggos-thanos/wg-tray/releases/download/v0.5.0/"+name,sha256=new string('a',64)};
+   var m=new Feed.Document{product="wg-tray",channel="stable",schema=1,version="0.5.0",issued=1000,expires=2000,assets=new Dictionary<string,Feed.Item>{{"windows",item}}};
    Func<byte[]> signed=()=>{
     var js=new System.Web.Script.Serialization.JavaScriptSerializer();
     var data=System.Text.Encoding.UTF8.GetBytes(js.Serialize(m));
     return System.Text.Encoding.UTF8.GetBytes(js.Serialize(new Feed.Envelope{payload=Convert.ToBase64String(data),signature=Convert.ToBase64String(rsa.SignData(data,"SHA256"))}));
    };
    var envelope=signed();
-   Check(Feed.Parse(envelope,k,1100).Version=="0.4.6");
+   Check(Feed.Parse(envelope,k,1100).Version=="0.5.0");
    Reject(()=>Feed.Parse(envelope,k,2000));
    Reject(()=>Feed.Parse(envelope,k,100));
    envelope[40]^=1; Reject(()=>Feed.Parse(envelope,k,1100));
@@ -46,6 +46,8 @@ class CoreTests{
  Check(Logic.ActiveLabel(policy,Logic.Summary(policy))=="2 apps via VPN");
  policy.Mode="apps-bypass";Check(Logic.Summary(policy)=="2 apps bypassed");
  policy.Mode="networks-include";Check(Logic.Summary(policy)=="Selected networks");
+ Check(Logic.IsNewer("0.5.0.0","0.4.5.0"));
+ Check(!Logic.IsNewer("0.4.5.0","0.5.0.0"));
  Check(Logic.IsNewer("0.4.1.0","0.4.0.0"));
  Check(!Logic.IsNewer("0.4.0.0","0.4.0.0"));
  Check(!Logic.IsNewer("0.3.0.0","0.4.0.0"));

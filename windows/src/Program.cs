@@ -11,8 +11,8 @@ using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-[assembly:System.Reflection.AssemblyVersion("0.4.5.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.4.5.0")]
+[assembly:System.Reflection.AssemblyVersion("0.5.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.5.0.0")]
 [assembly:System.Reflection.AssemblyProduct("WG Tray")]
 [assembly:System.Reflection.AssemblyTitle("WG Tray")]
 [assembly:System.Reflection.AssemblyCompany("WG Tray contributors")]
@@ -39,6 +39,12 @@ namespace WGTray {
     type.GetFields(System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public);
    var links=ProfileImport.Link(new Profile[0],"WG1\nhome-vpn\nHOME-VPN");
    if(links.Added!=1||links.Existing!=1||!links.Profiles[0].Linked)throw new Exception("Profile sync check failed");
+   double rx,tx;
+   var start=new TrafficSample{Id="test",Tick=1};
+   var end=new TrafficSample{Id="test",Tick=1+System.Diagnostics.Stopwatch.Frequency,Rx=90,Tx=75};
+   if(!end.Delta(start,out rx,out tx)||rx!=90||tx!=75||start.Delta(end,out rx,out tx)||
+      TrafficSample.Latest("a 2\nb 3\nc 0")!=3||TrafficSample.Latest("invalid")!=-1)
+    throw new Exception("Traffic calculation check failed");
    using(var lookup=new GeoLookup()){
     lookup.Pause();lookup.Resume();
    }
@@ -112,6 +118,9 @@ namespace WGTray {
    using(var g=CreateGraphics())zoom=g.DpiX/96f;
    theme=Convert.ToString(Registry.GetValue(Key,"Theme","System")??"System");
    geoOn=Convert.ToInt32(Registry.GetValue(Key,"PublicIP",1)??1)!=0;
+   maskIp=Convert.ToInt32(Registry.GetValue(Key,"MaskIP",0)??0)!=0;
+   meter.Tick+=(s,e)=>Sample();
+   VisibleChanged+=(s,e)=>SetMeter();
    SetupInputs();Theme();SetIcon(Art.Gray,"Checking…");
    var menu=new ContextMenuStrip();
    menu.Items.Add("Open WG Tray",null,(s,e)=>OpenPanel());
@@ -149,7 +158,7 @@ namespace WGTray {
    };
    FormClosing+=(s,e)=>{
     if(!quitting&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();return;}
-    quitting=true;debounce.Dispose();exitWait.Unregister(null);exitSignal.Dispose();
+    quitting=true;meter.Dispose();debounce.Dispose();exitWait.Unregister(null);exitSignal.Dispose();
     NetworkChange.NetworkAddressChanged-=Network;NetworkChange.NetworkAvailabilityChanged-=Availability;
     SystemEvents.UserPreferenceChanged-=Preference;SystemEvents.PowerModeChanged-=Power;
     if(routeHandle!=IntPtr.Zero)CancelMibChangeNotify2(routeHandle);
@@ -240,7 +249,7 @@ namespace WGTray {
    if(page=="conflict"){state="Routing conflict";c=Art.Orange;}
    if(error!=""){state="Action failed";c=Art.Red;}
    if(progress!=""){state=progress;c=Art.Amber;}
-   SetIcon(c,state);LayoutPage();Invalidate();
+   SetIcon(c,state);SetMeter();LayoutPage();Invalidate();
   }
   void Go(string next){
    afterInspect=null;page=next;offset=0;ui.Hover=ui.Focus="";ui.Targets.Clear();

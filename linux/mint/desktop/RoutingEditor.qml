@@ -66,11 +66,26 @@ ColumnLayout {
         chosen=saved.slice()
         if(isApps)loadApps()
     }
-    RowLayout {
+    component Segment: QQC.AbstractButton {
+        id: choice
+        property bool selected: false
         Layout.fillWidth: true
-        QQC.Label { Layout.fillWidth: true; text: "Routing · " + (editor.profile ? editor.profile.name : ""); font.bold: true; font.pixelSize: 16; textFormat: Text.PlainText; elide: Text.ElideRight }
-        QQC.ToolButton { text: "Close"; icon.name: "window-close"; display: QQC.AbstractButton.IconOnly; onClicked: editor.closeRequested() }
+        implicitWidth: 75
+        implicitHeight: 36
+        opacity: enabled || selected ? 1 : 0.55
+        background: Rectangle {
+            radius: 8
+            color: choice.selected ? editor.accent : choice.hovered ? editor.palette.base : "transparent"
+            border.color: choice.activeFocus || choice.selected ? editor.accent : editor.palette.mid
+        }
+        contentItem: Text {
+            text: choice.text
+            color: choice.selected ? (editor.accent.hslLightness<0.45 ? "white" : "#0d241c") : editor.foreground
+            font.pixelSize: 13; font.bold: true
+            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        }
     }
+    QQC.Label { Layout.fillWidth:true; text: editor.profile ? editor.profile.name : ""; font.bold:true; font.pixelSize:16; textFormat:Text.PlainText; elide:Text.ElideRight }
     QQC.Label {
         Layout.fillWidth: true; visible: !!editor.profile && !!editor.profile.routingError
         text: editor.profile ? editor.profile.routingError || "" : ""; color: editor.warning; wrapMode: Text.Wrap; textFormat: Text.PlainText
@@ -80,19 +95,17 @@ ColumnLayout {
         text: editor.listOnly ? "VPN stays on. Changes apply to new launches." : "Disconnect before changing routing mode or networks."
         color: editor.warning; wrapMode: Text.Wrap
     }
-    QQC.ButtonGroup { id: kindGroup }
     RowLayout {
-        Layout.fillWidth: true; spacing: 2
-        QQC.RadioButton { text: editor.profile && editor.profile.routingLabel==="original-full" ? "Full tunnel" : "Original"; checked: editor.kind==="original"; QQC.ButtonGroup.group: kindGroup; enabled: !editor.locked; onClicked: editor.kind="original" }
-        QQC.RadioButton { text: "Networks"; checked: editor.kind==="networks"; QQC.ButtonGroup.group: kindGroup; enabled: !editor.locked; onClicked: editor.kind="networks" }
-        QQC.RadioButton { text: "Apps"; checked: editor.kind==="apps"; QQC.ButtonGroup.group: kindGroup; enabled: !editor.locked; onClicked: { editor.kind="apps"; editor.loadApps() } }
+        Layout.fillWidth: true; spacing: 5; visible: !!editor.profile && !editor.profile.active
+        Segment { text: "Original"; selected: editor.kind==="original"; enabled: !editor.locked; onClicked: editor.kind="original" }
+        Segment { text: "Networks"; selected: editor.kind==="networks"; enabled: !editor.locked; onClicked: editor.kind="networks" }
+        Segment { text: "Apps"; selected: editor.isApps; enabled: !editor.locked; onClicked: { editor.kind="apps"; editor.loadApps() } }
     }
     QQC.Label { Layout.fillWidth: true; visible: editor.kind==="original"; text: "Use the original AllowedIPs and routing. Restores the configuration without expanding its permitted networks."; wrapMode: Text.Wrap; opacity: 0.8; font.pixelSize: 12 }
-    QQC.ButtonGroup { id: directionGroup }
     RowLayout {
-        Layout.fillWidth: true; visible: editor.kind!=="original"; spacing: 3
-        QQC.Button { Layout.fillWidth: true; text: "Include in VPN"; checkable: true; checked: editor.direction==="include"; QQC.ButtonGroup.group: directionGroup; enabled: !editor.locked; onClicked: editor.direction="include" }
-        QQC.Button { Layout.fillWidth: true; text: "Bypass VPN"; checkable: true; checked: editor.direction==="bypass"; QQC.ButtonGroup.group: directionGroup; enabled: !editor.locked; onClicked: editor.direction="bypass" }
+        Layout.fillWidth: true; visible: editor.kind!=="original"; spacing: 5
+        Segment { text: "Include in VPN"; selected: editor.direction==="include"; enabled: !editor.locked; onClicked: editor.direction="include" }
+        Segment { text: "Bypass VPN"; selected: editor.direction==="bypass"; enabled: !editor.locked; onClicked: editor.direction="bypass" }
     }
     ColumnLayout {
         Layout.fillWidth: true; visible: editor.kind==="networks"; spacing: 4
@@ -102,14 +115,17 @@ ColumnLayout {
     }
     ColumnLayout {
         Layout.fillWidth: true; visible: editor.isApps; spacing: 5
-        QQC.Label { Layout.fillWidth: true; text: "Selected apps · " + editor.chosen.length; font.bold: true }
-        QQC.Label { Layout.fillWidth: true; text: "Close running instances first. Launch selected apps here. Reopen removed apps normally."; color: editor.warning; wrapMode: Text.Wrap; font.pixelSize: 11 }
-        QQC.TextField { Layout.fillWidth: true; placeholderText: "Search installed applications…"; text: editor.searchText; onTextEdited: editor.searchText=text }
         RowLayout {
             Layout.fillWidth: true
-            QQC.TextField { id: manualPath; Layout.fillWidth: true; placeholderText: "/path/to/app or AppImage"; enabled: editor.canEditList }
-            QQC.Button { text: "Add"; enabled: editor.canEditList && manualPath.text.length>0; onClicked: if(editor.controller.addManualApp(manualPath.text)){manualPath.clear();editor.installed=editor.controller.installedApps()} }
+            QQC.Label { Layout.fillWidth:true; text: "Selected apps · " + editor.chosen.length; font.bold:true }
+            QQC.ToolButton { id: manual; text: checked ? "Hide path" : "+ Executable"; checkable:true; enabled: editor.canEditList }
         }
+        RowLayout {
+            Layout.fillWidth: true; visible: manual.checked
+            QQC.TextField { id: manualPath; Layout.fillWidth: true; placeholderText: "/path/to/app or AppImage"; enabled: editor.canEditList }
+            QQC.Button { text: "Add"; enabled: editor.canEditList && manualPath.text.length>0; onClicked: if(editor.controller.addManualApp(manualPath.text)){manualPath.clear();editor.installed=editor.controller.installedApps();manual.checked=false;editor.searchText=""} }
+        }
+        QQC.TextField { Layout.fillWidth:true; implicitHeight:36; placeholderText:"Search installed applications…"; text:editor.searchText; onTextEdited:editor.searchText=text }
         ListView {
             Layout.fillWidth: true; Layout.preferredHeight: Math.min(205,Math.max(45,editor.filtered.length*48))
             clip: true; model: editor.filtered
@@ -117,12 +133,16 @@ ColumnLayout {
             delegate: RowLayout {
                 required property var modelData
                 width: ListView.view.width; height: 48; spacing: 4
-                QQC.CheckBox { checked: editor.selected(modelData.id); enabled: editor.canEditList && (modelData.eligible || editor.selected(modelData.id)); onClicked: editor.choose(modelData.id,checked) }
-                Image { Layout.preferredWidth: 26; Layout.preferredHeight: 26; source: modelData.icon || ""; fillMode: Image.PreserveAspectFit; asynchronous: true; visible: status===Image.Ready }
+                Rectangle {
+                    Layout.preferredWidth: 30; Layout.preferredHeight: 30; radius: 7
+                    color: appIcon.status===Image.Ready ? "transparent" : editor.palette.base
+                    Text { anchors.centerIn:parent; visible:appIcon.status!==Image.Ready; color:editor.foreground; text:modelData.name.charAt(0).toUpperCase(); font.bold:true }
+                    Image { id:appIcon; anchors.fill:parent; source:modelData.icon || ""; fillMode:Image.PreserveAspectFit; asynchronous:true }
+                }
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 0
                     QQC.Label { Layout.fillWidth: true; text: modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight }
-                    QQC.Label { Layout.fillWidth: true; text: modelData.eligible ? modelData.source : modelData.reason; color: modelData.eligible ? editor.foreground : editor.warning; opacity: 0.85; textFormat: Text.PlainText; elide: Text.ElideRight; font.pixelSize: 10 }
+                    QQC.Label { Layout.fillWidth: true; text: modelData.eligible ? modelData.source : modelData.source+" · Unavailable"; color: modelData.eligible ? editor.foreground : editor.warning; opacity: 0.85; textFormat: Text.PlainText; elide: Text.ElideRight; font.pixelSize: 12 }
                     QQC.ToolTip.visible: reasonHover.hovered && !modelData.eligible
                     QQC.ToolTip.text: modelData.reason
                     HoverHandler { id: reasonHover }
@@ -133,6 +153,7 @@ ColumnLayout {
                     enabled: editor.listOnly && editor.canEditList && editor.profile.active && editor.validList && modelData.eligible
                     onClicked: { const id=modelData.id; if(editor.applyList()) editor.controller.launchRoutedApp(editor.profile.name,id) }
                 }
+                QQC.CheckBox { Accessible.name: modelData.name; checked: editor.selected(modelData.id); enabled: editor.canEditList && (modelData.eligible || editor.selected(modelData.id)); onClicked: editor.choose(modelData.id,checked) }
             }
         }
         QQC.Button {
@@ -143,13 +164,13 @@ ColumnLayout {
         }
         QQC.Label { Layout.fillWidth: true; visible: editor.filtered.length===0; text: "No applications match."; opacity: 0.7; wrapMode: Text.Wrap }
         QQC.Label { Layout.fillWidth: true; visible: !!editor.profile&&editor.profile.active&&!editor.profile.appScopeReady; text: "Routing group is unavailable. Reconnect in the current desktop session."; color: editor.warning; wrapMode: Text.Wrap }
-        QQC.Label { Layout.fillWidth: true; text: "Existing processes and sockets keep their routing. System DNS is separate. Flatpak and Snap launch are unsupported."; wrapMode: Text.Wrap; font.pixelSize: 11; opacity: 0.8 }
+        QQC.Label { Layout.fillWidth: true; text: "Quit running apps first. Start selected apps here and removed apps normally. System DNS is separate. Flatpak and Snap routing unavailable."; wrapMode: Text.Wrap; font.pixelSize: 11; opacity: 0.8 }
     }
     RowLayout {
         Layout.fillWidth: true
-        QQC.Button { text: "Cancel"; onClicked: editor.closeRequested() }
-        Item { Layout.fillWidth: true }
-        QQC.Button {
+        Segment { text: "Cancel"; onClicked: editor.closeRequested() }
+        Segment {
+            selected: true
             text: editor.listOnly ? (editor.dirty ? "Apply apps" : "Done") : "Save routing"
             enabled: editor.listOnly ? editor.canEditList && editor.validList :
                 !editor.locked && !!editor.profile && (!editor.profile.routingError || editor.kind==="original") &&

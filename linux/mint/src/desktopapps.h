@@ -81,7 +81,16 @@ inline QList<App> scan(){
  for(const auto&path:settings.value("routing/manualApps").toStringList()){
   QFileInfo f(path);if(!f.isAbsolute()||!f.isFile()||!f.isExecutable())continue;
   auto id="manual:"+QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(),QCryptographicHash::Sha256).toHex());
-  result<<App{id,f.completeBaseName(),"application-x-executable",path,{},"Manual",{}};
+  const bool image=path.endsWith(".AppImage",Qt::CaseInsensitive);
+  const auto base=f.completeBaseName();
+  QString icon="application-x-executable";
+  for(const auto& item:result){
+   if(item.name.compare(base,Qt::CaseInsensitive)==0||item.exe==path||
+      (image && base.startsWith(item.name+"-",Qt::CaseInsensitive))){
+    if(!item.icon.isEmpty()){icon=item.icon;break;}
+   }
+  }
+  result<<App{id,base,icon,path,{},image?"AppImage":"Manual",{}};
  }
  std::sort(result.begin(),result.end(),[](const App&a,const App&b){return a.name.compare(b.name,Qt::CaseInsensitive)<0;});return result;
 }

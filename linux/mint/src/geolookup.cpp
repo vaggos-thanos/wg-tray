@@ -9,7 +9,7 @@
 #include <QSettings>
 #include <arpa/inet.h>
 #include <limits>
-namespace {constexpr int MaxResponse=32768; const QString Url=QStringLiteral("http://ip-api.com/json/?fields=status,message,query,country,countryCode");}
+namespace {constexpr int MaxResponse=32768; const QString Url=QStringLiteral("http://ip-api.com/json/?fields=status,message,query,country,countryCode,city");}
 GeoLookup::GeoLookup(QObject* p):QObject(p){
  m_clock.start();
  QSettings settings("WG Tray","WG Tray"); m_enabled=settings.value("publicIpEnabled",true).toBool();
@@ -76,7 +76,10 @@ void GeoLookup::finish(int code,QProcess::ExitStatus exit){
  static const QRegularExpression ccPattern(QStringLiteral("\\A[A-Z]{2}\\z"));
  const bool validIp=!ipBytes.contains('\0')&&(inet_pton(AF_INET,ipBytes.constData(),addr)==1||inet_pton(AF_INET6,ipBytes.constData(),addr)==1);
  bool good=code==0&&exit==QProcess::NormalExit&&!m_overflow&&http==200&&obj.value("status").toString()=="success"&&validIp&&!country.isEmpty()&&country.size()<=100&&!country.contains(QRegularExpression(QStringLiteral("[\\x00-\\x1f\\x7f]")))&&ccPattern.match(cc).hasMatch();
- if(good){m_ip=ip;m_country=country;m_code=cc;m_updated=QDateTime::currentDateTime().toString("HH:mm:ss");m_lastGood=now;m_stale=false;m_error.clear();}else{m_stale=true;m_error=http==429?tr("IP lookup rate limited"):tr("Public IP unavailable · retry later");}
+ if(good){m_ip=ip;
+ const auto city=obj.value("city").toString().simplified();
+ m_country=!city.isEmpty()&&city.size()<=80&&!city.contains(QRegularExpression(QStringLiteral("[\\p{Cc}\\p{Cf}]")))?city+", "+cc:country;
+ m_code=cc;m_updated=QDateTime::currentDateTime().toString("HH:mm:ss");m_lastGood=now;m_stale=false;m_error.clear();}else{m_stale=true;m_error=http==429?tr("IP lookup rate limited"):tr("Public IP unavailable · retry later");}
  // First probe is immediate; one bounded retry if tunnel handshaking/DNS is not ready.
  if(!good&&m_requestTransition&&m_eventRetryAvailable&&http!=429){
   m_eventRetryAvailable=false;m_transition=true;m_pending=true;m_settleUntil=now+2000;

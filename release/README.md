@@ -13,16 +13,16 @@ f89c52d10137996547742fc2bc77c028fe93f6659787076f955e2e9b085378e6
 Compare the fingerprint with an independent trusted copy. From a trusted checkout, use Python 3 and OpenSSL. Keep the downloaded filename unchanged.
 
 ~~~sh
-python3 release/verify.py ~/Downloads/WG-Tray-0.4.5-Setup-x64.exe
-python3 release/verify.py ~/Downloads/wg-tray-mint_0.4.5_amd64.deb
-python3 release/verify.py ~/Downloads/wg-tray-0.4.5.fc44.x86_64.rpm
+python3 release/verify.py ~/Downloads/WG-Tray-0.5.0-Setup-x64.exe
+python3 release/verify.py ~/Downloads/wg-tray-mint_0.5.0_amd64.deb
+python3 release/verify.py ~/Downloads/wg-tray-0.5.0.fc44.x86_64.rpm
 ~~~
 
 The verifier checks the signed manifest and compares the SHA-256 digest. For an offline check use `--manifest /path/to/stable.json` from the same release before it expires. SHA256SUMS also helps detect accidental damage. The executable lacks an Authenticode signature and the DEB and RPM do not carry separate publisher signatures. Never disable UAC, driver signing or SmartScreen.
 
 ## Desktop updates
 
-Install 0.4.5 manually once if upgrading from an older app. Opening the tray triggers one automatic check per 24 hours at most. Settings provides a switch and manual check. The feed receives a normal HTTPS request, including the public IP of the tray process. No profile contents are sent.
+Install 0.5.0 manually once if upgrading from 0.4.4 or earlier. Opening the tray triggers one automatic check per 24 hours at most. Settings provides a switch and manual check. The feed receives a normal HTTPS request, including the public IP of the tray process. No profile contents are sent.
 
 Windows verifies the feed and fills in the installer location and digest. Select Verify and open installer to start the upgrade. On Linux, select Download and install the verified local package with apt or dnf. Restart WG Tray or reload Plasma. The Fedora RPM targets Fedora 44 KDE. On a different release, use the matching source installer. The app never runs an unattended privileged install.
 

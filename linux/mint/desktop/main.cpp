@@ -66,7 +66,7 @@ private:
         if(!screen) screen = QGuiApplication::primaryScreen();
         if(!screen) return;
         QRect area = screen->availableGeometry();
-        int w = qMin(405, area.width());
+        int w = qMin(380, area.width());
         int h = qBound(1, rootObject()?qRound(rootObject()->implicitHeight()):400, qMax(1,area.height()-12));
         resize(w,h);
         if(QGuiApplication::platformName() != "xcb") return;

@@ -74,8 +74,8 @@ namespace WGTray {
     }
    }G.Restore(state);
    using(var b=new SolidBrush(color))G.FillEllipse(b,30,y+20,12,12);
-   Text(title,51,y+8,279,34,19,Fg,true);
-   Text(sub,29,y+42,303,25,15,Muted);
+   Text(title,51,y+8,details?279:244,34,19,Fg,true);
+   Text(sub,29,y+42,details?303:270,25,15,Muted);
    if(!details){
     int x=29;
     if(city.EndsWith(", GR")||city=="GR"){

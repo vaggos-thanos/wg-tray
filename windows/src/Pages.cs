@@ -33,12 +33,12 @@ namespace WGTray {
    if(screen.Width==0)return;
    int room=(int)((screen.Height-20)/zoom);
    int footer=error==""?0:66;
-   capacity=Math.Max(1,Math.Min(6,(room-225-footer)/66));
+   capacity=Math.Max(1,Math.Min(6,(room-261-footer)/66));
    int appHeight=292+(LiveApps()?28:0);
    rowCount=Math.Max(1,Math.Min(6,(room-appHeight-footer)/42));
-   height=page=="home"?225+Math.Min(capacity,Math.Max(1,rows.Count))*66:
-    page=="settings"?492:page=="routing"?(mode=="original"?304:Core.IsApps(mode)?appHeight+rowCount*42:410):
-    page=="conflict"?375:page=="update"?436:410;
+   height=page=="home"?261+Math.Min(capacity,Math.Max(1,rows.Count))*66:
+    page=="settings"?545:page=="routing"?(mode=="original"?304:Core.IsApps(mode)?appHeight+rowCount*42:410):
+    page=="conflict"?375:page=="update"?436:526;
    if(page=="routing"){
     search.Visible=Core.IsApps(mode);rules.Visible=mode.StartsWith("networks");
     if(Core.IsApps(mode))Field(search,18,181,245,35);
@@ -147,7 +147,23 @@ namespace WGTray {
    ui.Box(354,y+(track-thumb)*offset/(count-visible),3,thumb,1.5f,ui.Muted,Color.Transparent);
   }
   void Home(){
-   Header("WG Tray");ui.Status(60,state,geoOn?ip:"Public IP hidden",geoOn?city:"",DisplayTone());
+   Header("WG Tray");
+   ui.Status(60,state,!geoOn?"Public IP disabled":maskIp?"Desktop IP   ••••••••":ip,geoOn&&!maskIp?city:"",DisplayTone());
+   if(geoOn){
+    ui.Text("↻",294,69,42,33,21,ui.Muted,true,true);
+    ui.Target("refresh-ip",294,69,42,33,()=>RequestIP(true));
+   }
+   System.Net.IPAddress address;
+   if(geoOn&&!maskIp&&ip.StartsWith("Desktop IP   ")&&System.Net.IPAddress.TryParse(ip.Substring(13),out address)){
+    string copy=address.ToString();
+    using(var pen=new Pen(ui.Muted,1.4f)){
+     ui.G.DrawRectangle(pen,309,107,10,12);ui.G.DrawRectangle(pen,313,111,10,12);
+    }
+    ui.Target("copy-ip",291,98,46,34,()=>{if(!maskIp&&geoOn&&ip.EndsWith(copy))Clipboard.SetText(copy);});
+   }
+   int bottom=219+Math.Min(capacity,Math.Max(1,rows.Count))*66;
+   ui.Rule(bottom);ui.Text(rates,18,bottom+1,258,36,13,ui.Muted);
+   ui.Text("v0.5.0",278,bottom+1,65,36,13,ui.Muted,false,true);
    ui.Text("Tunnels",18,174,201,40,17,ui.Fg,true);ui.Glyph("plus",318,184,ui.Fg);ui.Target("import",305,172,46,40,Import);ui.Rule(214);
    if(rows.Count==0){Button("Import .conf or WireGuard ZIP",229,Import,true);return;}
    Bar(215,rows.Count,capacity,66);
@@ -174,31 +190,45 @@ namespace WGTray {
     if(geoOn)RequestIP(true);else location.Pause();Invalidate();
    },geoOn);
    ui.Text("Location from ip-api.com over HTTP",21,220,319,30,13,ui.Muted);
-   Entry("Sync WireGuard",254,SyncProfiles);Entry("Import .conf or ZIP",307,Import);Entry("Update WG Tray",360,()=>{Go("update");FillRelease();},null,available==null?"v0.4.5":"New");
-   Button("Quit tray · keep tunnels",437,Quit);
+   Entry("Hide IP on screen",254,()=>{maskIp=!maskIp;Registry.SetValue(Key,"MaskIP",maskIp?1:0);Invalidate();},maskIp);
+   Entry("Sync WireGuard",307,SyncProfiles);Entry("Import .conf or ZIP",360,Import);Entry("Update WG Tray",413,()=>{Go("update");FillRelease();},null,available==null?"v0.5.0":"New");
+   Button("Diagnostics",490,Diagnostics,false,18,142);
+   Button("Quit · keep tunnels",490,Quit,false,168,174);
+  }
+  void Diagnostics(){
+   dialog=true;
+   try{
+    string info="WG Tray 0.5.0\r\nProfiles · "+rows.Count+"\r\nWireGuard · "+b.NativeActive.Count+" active"+
+     "\r\nWireSock · "+(!b.WSState.Known?"Unknown":b.WSState.Transition?"Changing":b.WSState.Locked?"Locked":b.WSState.Name==""?"Idle":"Active")+
+     "\r\nIP lookup · "+(geoOn?"Enabled":"Off")+"\r\nUpdates · "+feedStatus;
+    MessageBox.Show(this,info,"Diagnostics",MessageBoxButtons.OK,MessageBoxIcon.Information);
+   }finally{dialog=false;}
   }
   void ProfilePage(){
    var p=current;Header(p.Name);bool app=Core.IsApps(p.Mode);
    ui.Status(72,b.Active(p)?"Active":b.State(p)=="OFF"?"Disconnected":"Check status",p.Linked?"Official WireGuard profile":(app?"WireSock":"WireGuard")+" · "+Hint(p),b.State(p),b.Active(p)?ui.Accent:ui.Muted,true);
    ui.Switch(286,88,b.Active(p),ui.Accent);ui.Target("switch",276,79,63,41,()=>Toggle(p));
+   DrawTraffic();
    if(p.Linked){
     bool owned=p.InstalledHash=="linked";
-    if(owned)Entry("Start at boot",158,Startup,p.Boot);
-    else ui.Text(b.NativeExisting.Contains(p.Name)?"Controlled by the official WireGuard app.":"First connection requires admin approval.",19,160,322,46,14,ui.Muted);
-    Entry("Import editable copy",211,Import);
-    ui.Text("Routing stays with WireGuard. To edit it,",19,271,324,24,14,ui.Muted);
-    ui.Text(owned?"unlink first, then import the exported ZIP.":"import the official ZIP while disconnected.",19,296,324,24,14,ui.Muted);
-    Button("Unlink profile",352,RemoveProfile,false,18,324,ui.Light?Color.Firebrick:Art.Red);return;
+    if(owned)Entry("Start at boot",274,Startup,p.Boot);
+    else ui.Text(b.NativeExisting.Contains(p.Name)?"Controlled by the official WireGuard app.":"First connection requires admin approval.",19,276,322,46,14,ui.Muted);
+    Entry("Import editable copy",327,Import);
+    ui.Text("Routing stays with WireGuard. To edit it,",19,387,324,24,14,ui.Muted);
+    ui.Text(owned?"unlink first, then import the exported ZIP.":"import the official ZIP while disconnected.",19,412,324,24,14,ui.Muted);
+    Button("Unlink profile",468,RemoveProfile,false,18,324,ui.Light?Color.Firebrick:Art.Red);return;
    }
-   Entry(app?"Start at sign-in":"Start at boot",158,Startup,app?p.Login:p.Boot);
-   Entry("Routing",211,Edit,null,app?"Apps":p.Mode=="original"?"Original":"Networks");
+   Entry(app?"Start at sign-in":"Start at boot",274,Startup,app?p.Login:p.Boot);
+   Entry("Routing",327,Edit,null,app?"Apps":p.Mode=="original"?"Original":"Networks");
    if(app){
     int i=0;foreach(var path in p.Apps.Take(2)){
-     ui.G.DrawIcon(GetIcon(path),new Rectangle(23,274+i*32,22,22));
-     ui.Text(Path.GetFileNameWithoutExtension(path),58,271+i*32,265,30,14,ui.Fg);i++;
+     ui.G.DrawIcon(GetIcon(path),new Rectangle(23,390+i*32,22,22));
+     ui.Text(Path.GetFileNameWithoutExtension(path),58,387+i*32,265,30,14,ui.Fg);i++;
     }
-   }else ui.Text("First activation needs administrator approval.",21,273,319,44,13,ui.Muted);
-   Button("Remove profile",352,RemoveProfile,false,18,324,ui.Light?Color.Firebrick:Art.Red);
+   }else ui.Text(b.Active(p)?"Traffic shows the selected adapter.":"First activation needs administrator approval.",21,389,319,44,13,ui.Muted);
+   if(b.Active(p)&&(app||!String.IsNullOrEmpty(p.InstalledHash)))
+    Button("Reconnect",468,()=>Reconnect(p));
+   else Button("Remove profile",468,RemoveProfile,false,18,324,ui.Light?Color.Firebrick:Art.Red);
   }
   void ConflictPage(){
    Header("Routing conflict");ui.Status(75,"Check existing routes",overlap,"",DisplayTone(),true);
@@ -255,11 +285,10 @@ namespace WGTray {
     ui.Text("This may be a full or a split tunnel.",20,168,319,30,14,ui.Muted);
    }else{
     for(int i=0;i<2;i++){
-     int y=120+i*29;string option=(index==2?"apps":"networks")+(i==0?"-include":"-bypass");
-     ui.Box(22,y+6,16,16,8,ui.Bg,mode==option?ui.Accent:ui.Muted);
-     if(mode==option)ui.Box(26,y+10,8,8,4,ui.Accent,Color.Transparent);
-     ui.Text(index==2?(i==0?"Only selected apps":"Except selected apps"):(i==0?"Route these networks via VPN":"Bypass these networks"),49,y,280,28,14,ui.Fg);
-     ui.Target(option,17,y,320,28,()=>{mode=option;Invalidate();});
+     int x=18+i*165;string option=(index==2?"apps":"networks")+(i==0?"-include":"-bypass");
+     ui.Box(x,127,159,37,8,mode==option?ui.Accent:ui.Field,Color.Transparent);
+     ui.Text(i==0?"Include in VPN":"Bypass VPN",x,127,159,37,14,mode==option?ui.Ink:ui.Fg,true,true);
+     ui.Target(option,x,127,159,37,()=>{mode=option;Present();});
     }
     if(index==1){
      ui.Text("IP addresses / CIDR · one per line",18,181,322,25,13,ui.Muted);
