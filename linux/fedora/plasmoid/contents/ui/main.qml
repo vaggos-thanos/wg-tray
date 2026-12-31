@@ -14,7 +14,7 @@ PlasmoidItem {
     hideOnWindowDeactivate: !bridge.busy && (!panelRef || !panelRef.keepOpen)
     property var panelRef: null
     property string pendingPage: ""
-    Backend { id: bridge; opened: tray.expanded }
+    Backend { id: bridge; opened: tray.expanded || !!(tray.panelRef && tray.panelRef.detailShown) }
     function openPage(page) {
         pendingPage=page
         expanded=true

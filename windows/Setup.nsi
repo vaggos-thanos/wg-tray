@@ -3,18 +3,18 @@ Unicode true
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 Name "WG Tray"
-OutFile "dist/WG-Tray-0.5.6-Setup-x64.exe"
+OutFile "dist/WG-Tray-0.5.7-Setup-x64.exe"
 RequestExecutionLevel user
 ManifestDPIAware true
 SilentInstall silent
 SetCompressor /SOLID lzma
 Icon "WGTray.ico"
-VIProductVersion "0.5.6.0"
+VIProductVersion "0.5.7.0"
 VIAddVersionKey "ProductName" "WG Tray Setup"
 VIAddVersionKey "FileDescription" "WG Tray installer and updater"
 VIAddVersionKey "CompanyName" "WG Tray contributors"
-VIAddVersionKey "FileVersion" "0.5.6.0"
-VIAddVersionKey "ProductVersion" "0.5.6.0"
+VIAddVersionKey "FileVersion" "0.5.7.0"
+VIAddVersionKey "ProductVersion" "0.5.7.0"
 VIAddVersionKey "LegalCopyright" "WG Tray contributors 2026"
 Section
   ${IfNot} ${RunningX64}

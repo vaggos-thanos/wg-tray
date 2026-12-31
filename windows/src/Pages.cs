@@ -168,7 +168,7 @@ namespace WGTray {
     ui.Box(14,176,332,58,10,Color.FromArgb(30,Art.Amber),Color.FromArgb(128,Art.Amber));
     Art.UpdateBadge(ui.G,24,192,26);
     ui.Text("Update available",59,181,173,25,16,ui.Fg,true);
-    ui.Text("v0.5.6  →  v"+available.Version,59,205,173,22,13,ui.Muted);
+    ui.Text("v0.5.7  →  v"+available.Version,59,205,173,22,13,ui.Muted);
     ui.Box(240,188,94,34,10,Art.Amber,Color.Transparent);
     ui.Text("Update",240,188,94,34,14,Color.Black,true,true);
     var offer=available;
@@ -179,7 +179,7 @@ namespace WGTray {
    }
    int bottom=219+extra+Math.Min(capacity,Math.Max(1,rows.Count))*66;
    ui.Rule(bottom);ui.Text(rates,18,bottom+1,258,36,13,ui.Muted);
-   ui.Text("v0.5.6",278,bottom+1,65,36,13,ui.Muted,false,true);
+   ui.Text("v0.5.7",278,bottom+1,65,36,13,ui.Muted,false,true);
    ui.Text("Tunnels",18,174+extra,201,40,17,ui.Fg,true);ui.Glyph("plus",318,184+extra,ui.Fg);ui.Target("import",305,172+extra,46,40,Import);ui.Rule(214+extra);
    if(rows.Count==0){Button("Import .conf or WireGuard ZIP",229+extra,Import,true);return;}
    Bar(215+extra,rows.Count,capacity,66);
@@ -207,14 +207,14 @@ namespace WGTray {
    },geoOn);
    ui.Text("Location from ip-api.com over HTTP",21,220,319,30,13,ui.Muted);
    Entry("Hide IP on screen",254,()=>{maskIp=!maskIp;Registry.SetValue(Key,"MaskIP",maskIp?1:0);Invalidate();},maskIp);
-   Entry("Sync WireGuard",307,SyncProfiles);Entry("Import .conf or ZIP",360,Import);Entry("Update WG Tray",413,()=>{Go("update");if(available==null)CheckFeed(true);},null,available==null?"v0.5.6":"New");
+   Entry("Sync WireGuard",307,SyncProfiles);Entry("Import .conf or ZIP",360,Import);Entry("Update WG Tray",413,()=>{Go("update");if(available==null)CheckFeed(true);},null,available==null?"v0.5.7":"New");
    Button("Diagnostics",490,Diagnostics,false,18,142);
    Button("Quit · keep tunnels",490,Quit,false,168,174);
   }
   void Diagnostics(){
    dialog=true;
    try{
-    string info="WG Tray 0.5.6\r\nProfiles · "+rows.Count+"\r\nWireGuard · "+b.NativeActive.Count+" active"+
+    string info="WG Tray 0.5.7\r\nProfiles · "+rows.Count+"\r\nWireGuard · "+b.NativeActive.Count+" active"+
      "\r\nWireSock · "+(!b.WSState.Known?"Unknown":b.WSState.Transition?"Changing":b.WSState.Locked?"Locked":b.WSState.Name==""?"Idle":"Active")+
      "\r\nIP lookup · "+(geoOn?"Enabled":"Off")+"\r\nUpdates · "+feedStatus;
     MessageBox.Show(this,info,"Diagnostics",MessageBoxButtons.OK,MessageBoxIcon.Information);

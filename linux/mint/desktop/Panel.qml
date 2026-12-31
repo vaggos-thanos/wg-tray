@@ -40,7 +40,17 @@ Rectangle {
     property bool detail: !showSettings && !!tunnel && formMode===""
     property bool more: false
     property bool diagnosis: false
-    property var samples: []
+    readonly property string graphTunnel: visible && detail && backend.opened && backend.ready && tunnel && tunnel.active ? selected : ""
+    property var frame: ({})
+    readonly property var samples: frame.points || []
+    onGraphTunnelChanged: frame=graphTunnel ? backend.graphFrame(graphTunnel,true) : ({})
+    onTunnelChanged: if(graphTunnel)frame=backend.graphFrame(graphTunnel,false)
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.graphTunnel.length>0
+        onTriggered: root.frame=backend.graphFrame(root.graphTunnel,true)
+    }
     property var active: backend.profiles.filter(function(p){return p.active})
     property bool recent: backend.ready && active.some(function(p){return p.handshakeAge>=0 && p.handshakeAge<=180})
     property color tone: backend.error.length ? "#f47078" : !backend.ready ? amber : !active.length ? muted : recent ? green : amber
@@ -58,8 +68,7 @@ Rectangle {
         if(!p.active && p.conflicts)begin("conflict",p.name)
         else backend.toggle(p.name,!p.active)
     }
-    onSelectedChanged: { samples=[];more=false }
-    onDetailChanged: samples=[]
+    onSelectedChanged: more=false
     onFormModeChanged: scroll.contentItem.contentY=0
     onHomeChanged: scroll.contentItem.contentY=0
     component T: Text {
@@ -146,10 +155,7 @@ Rectangle {
         target: backend
         function onChanged() {
             if(root.selected&&!root.tunnel)root.selected=""
-            if(!backend.ready || !root.detail || !root.tunnel.active || !backend.opened){root.samples=[];return}
-            root.samples=root.samples.slice(-39).concat([Number(root.tunnel.rxRate||0)+Number(root.tunnel.txRate||0)])
         }
-        function onOpenedChanged(){if(!backend.opened)root.samples=[]}
         function onEditorLoaded(name, content, revision) {
             if(!backend.opened || !root.detail || root.selected!==name)return
             root.begin("edit", name)
@@ -240,7 +246,7 @@ Rectangle {
                         ColumnLayout {
                             Layout.fillWidth:true;spacing:1
                             T { text:offer.installed?"Update installed":"Update available";font.pixelSize:16;font.bold:true; Layout.fillWidth:true }
-                            T { text:"v0.5.6   →   v"+backend.nextVersion;color:root.muted; font.pixelSize:13; Layout.fillWidth:true }
+                            T { text:"v0.5.7   →   v"+backend.nextVersion;color:root.muted; font.pixelSize:13; Layout.fillWidth:true }
                         }
                         QQC.AbstractButton {
                             id:updateAction
@@ -312,7 +318,7 @@ Rectangle {
                 RowLayout {
                     visible:root.home;Layout.fillWidth:true;spacing:16
                     T { Layout.fillWidth:true; text:backend.busy&&!backend.ready?"Checking…":!backend.ready?"Unavailable":"↓  "+root.rate(root.total("rxRate"))+"     ↑  "+root.rate(root.total("txRate"));color:root.muted;font.pixelSize:13 }
-                    T { text:"v0.5.6";color:root.muted;font.pixelSize:12 }
+                    T { text:"v0.5.7";color:root.muted;font.pixelSize:12 }
                 }
                 ColumnLayout {
                     id: details
@@ -330,15 +336,27 @@ Rectangle {
                                 T { text:details.p&&details.p.active?backend.formatDuration(details.p.uptime):"";color:root.muted }
                             }
                             Canvas {
-                                id:graph;Layout.fillWidth:true;Layout.fillHeight:true
+                                id:graph;objectName:"trafficGraph";Layout.fillWidth:true;Layout.fillHeight:true
                                 property var points:root.samples
                                 property color tint: root.green
                                 onPointsChanged:requestPaint()
+                                onVisibleChanged:if(visible)requestPaint()
+                                onAvailableChanged:if(available)requestPaint()
+                                onWidthChanged:requestPaint()
+                                onHeightChanged:requestPaint()
                                 onTintChanged:requestPaint()
                                 onPaint:{
                                     const c=getContext("2d");c.clearRect(0,0,width,height)
-                                    if(points.length<2)return
-                                    let top=Math.max(1,Math.max.apply(null,points))
+                                    if(!points.length || width<8 || height<12)return
+                                    const top=Math.max(1,Math.max.apply(null,points))*1.15
+                                    c.globalAlpha=1
+                                    c.fillStyle=tint
+                                    if(points.length===1){
+                                        c.beginPath()
+                                        c.arc(width-4,height-4-(height-9)*points[0]/top,3,0,Math.PI*2)
+                                        c.fill()
+                                        return
+                                    }
                                     c.beginPath()
                                     for(let i=0;i<points.length;i++){
                                         let x=width*i/(points.length-1),y=height-3-(height-7)*points[i]/top
@@ -347,11 +365,11 @@ Rectangle {
                                     c.strokeStyle=tint;c.globalAlpha=1;c.lineWidth=2;c.stroke()
                                     c.lineTo(width,height);c.lineTo(0,height);c.closePath();c.globalAlpha=0.15;c.fillStyle=tint;c.fill()
                                 }
-                                T { anchors.centerIn:parent;visible:root.samples.length<2;text:details.p&&details.p.active?"Sampling traffic…":"No live traffic";color:root.muted;font.pixelSize:12 }
+                                T { anchors.centerIn:parent;visible:!root.samples.length;text:!backend.ready?"Counters unavailable":details.p&&details.p.active?"Reading counters…":"No live traffic";color:root.muted;font.pixelSize:12 }
                             }
                             RowLayout {
-                                T { Layout.fillWidth:true;text:"↓  "+root.rate(details.p?details.p.rxRate:0) }
-                                T { Layout.fillWidth:true;text:"↑  "+root.rate(details.p?details.p.txRate:0) }
+                                T { Layout.fillWidth:true;text:"↓  "+root.rate(root.samples.length?root.frame.rxRate:details.p?details.p.rxRate:0) }
+                                T { Layout.fillWidth:true;text:"↑  "+root.rate(root.samples.length?root.frame.txRate:details.p?details.p.txRate:0) }
                             }
                         }
                     }
@@ -518,7 +536,7 @@ Rectangle {
                     T { Layout.fillWidth:true;visible:root.diagnosis;wrapMode:Text.Wrap;color:root.muted;font.pixelSize:13
                         text:"wg-quick · "+(backend.ready?backend.activeCount+" active / "+backend.profiles.length+" profiles":"Status unavailable")+"\nIP lookup · "+backend.location.status+"\nProfiles · /etc/wireguard" }
                     Line {}
-                    T { text:"WG Tray 0.5.6";font.bold:true;font.pixelSize:17 }
+                    T { text:"WG Tray 0.5.7";font.bold:true;font.pixelSize:17 }
                     Btn { Layout.fillWidth:true;solid:backend.updateAvailable;text:backend.updateAvailable?"Update to "+backend.nextVersion+"   ›":backend.updateStage==="installed"?"Update installed   ›":"Updates   ›"
                         onClicked:{root.updatePage=true;if(backend.updateStage==="idle")backend.checkUpdates(false)} }
                     Btn { Layout.fillWidth:true;visible:backend.activeCount>0;text:"Disconnect managed tunnels…";enabled:!backend.busy;onClicked:root.disconnectPrompt() }
@@ -561,7 +579,7 @@ Rectangle {
                                 Layout.fillWidth:true;spacing:3
                                 T { Layout.fillWidth:true;font.pixelSize:18;font.bold:true
                                     text:updates.failed?"Update failed":updates.done?"Update installed":updates.progress?(backend.customChannel?"Downloading":"Installing update"):backend.updateAvailable?"Update available":updates.stage==="current"?"Up to date":updates.stage==="saved"?"Download verified":backend.checkingUpdates?"Checking…":"WG Tray updates" }
-                                T { Layout.fillWidth:true;color:root.muted; text:"WG Tray   "+(updates.done?backend.nextVersion:"0.5.6"+(backend.nextVersion?"   →   "+backend.nextVersion:"")) }
+                                T { Layout.fillWidth:true;color:root.muted; text:"WG Tray   "+(updates.done?backend.nextVersion:"0.5.7"+(backend.nextVersion?"   →   "+backend.nextVersion:"")) }
                             }
                         }
                     }

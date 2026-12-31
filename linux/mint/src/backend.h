@@ -10,6 +10,7 @@
 #include <QJsonObject>
 #include <QUrl>
 #include "geolookup.h"
+#include "traffic.h"
 class Backend : public QObject {
  Q_OBJECT
  Q_PROPERTY(QString appearance READ appearance WRITE setAppearance NOTIFY prefsChanged)
@@ -40,6 +41,7 @@ public:
  void setAppearance(const QString&);
  bool maskIp()const;
  void setMaskIp(bool);
+ Q_INVOKABLE QVariantMap graphFrame(const QString& name, bool sampleNow);
  Q_INVOKABLE void reconnect(const QString&);
  Q_INVOKABLE QStringList appIcons(const QString&);
  bool autoUpdates()const;
@@ -76,5 +78,5 @@ private:
  QString m_updateStage="idle";
  QProcess m_scope; QTimer m_scopeTimer; QString m_scopeName,m_launchProfile,m_launchId; QStringList m_routeApps; QString m_routeMode; bool m_loginChecked=false; qint64 m_ignoreRouteUntil=0;
  GeoLookup m_geo; bool m_geoAwaitInspect=false,m_geoActionSucceeded=false,m_geoHaveBaseline=false;
- QVariantList m_profiles; bool m_busy=false,m_ready=false,m_opened=false,m_pending=false; int m_seconds=5,m_fd=-1; QString m_error,m_notice,m_op,m_name,m_path; QStringList m_disconnect; QProcess m_proc; QTimer m_timer,m_debounce; QSocketNotifier* m_notifier=nullptr; QFileSystemWatcher m_files; QElapsedTimer m_clock; struct Sample{qulonglong rx=0,tx=0; qint64 at=0,since=0;}; QHash<QString,Sample> m_samples; QByteArray m_input;
+ QVariantList m_profiles; bool m_busy=false,m_ready=false,m_opened=false,m_pending=false; int m_seconds=5,m_fd=-1; QString m_error,m_notice,m_op,m_name,m_path; QStringList m_disconnect; QProcess m_proc; QTimer m_timer,m_debounce; QSocketNotifier* m_notifier=nullptr; QFileSystemWatcher m_files; QElapsedTimer m_clock; struct Sample{qulonglong rx=0,tx=0; qint64 at=0,since=0; TrafficHistory traffic;}; QHash<QString,Sample> m_samples; QByteArray m_input;
 };

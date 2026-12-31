@@ -120,7 +120,29 @@ void Backend::finish(int code,QProcess::ExitStatus status){if(!m_busy)return;aut
   }
   toggle(n,true);return;
  }if(!m_loginChecked)QTimer::singleShot(0,this,&Backend::loginStartup);return;}if(op=="up"||op=="down")m_geoActionSucceeded=true;if(op=="down" && name==m_reconnect){m_geoActionSucceeded=true;m_ignoreRouteUntil=m_clock.elapsed()+180;refresh();return;}if(op=="edit"){QByteArray bytes=QByteArray::fromBase64(o.value("content").toString().toLatin1());QString text=QString::fromUtf8(bytes);if(text.toUtf8()!=bytes || bytes.contains('\0'))setError(tr("This configuration is not UTF-8 text. Export or edit it in the terminal instead."));else emit editorLoaded(name,text,o.value("revision").toString());bytes.fill('\0');}else if(op=="export"){QByteArray data=QByteArray::fromBase64(o.value("content").toString().toLatin1());QByteArray p=QFile::encodeName(path);int fd=::open(p.constData(),O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);if(fd<0)setError(tr("Cannot create export file (existing files are never overwritten)."));else{qint64 offset=0;bool ok=true;while(offset<data.size()){ssize_t n=::write(fd,data.constData()+offset,size_t(data.size()-offset));if(n<0&&errno==EINTR)continue;if(n<=0){ok=false;break;}offset+=n;}if(::fsync(fd))ok=false;::close(fd);if(ok)setNotice(tr("Exported with private permissions."));else setError(tr("Export incomplete; remove the partial file manually."));}data.fill('\0');}else {setNotice(tr("Operation completed: %1").arg(name));if(op=="routing"){QSettings settings("WG Tray","WG Tray");settings.setValue("routing/apps/"+name,m_routeApps);if(!m_routeMode.startsWith("apps-"))settings.remove("routing/login/"+name);m_routeApps.clear();emit editorSaved();}else if(op=="save-edit"||op=="create")emit editorSaved();else if(op=="delete"){QSettings settings("WG Tray","WG Tray");settings.remove("routing/login/"+name);settings.remove("routing/apps/"+name);}}if(!m_disconnect.isEmpty()){QTimer::singleShot(0,this,&Backend::nextDisconnect);return;}if(op=="up"||op=="down"){m_geoAwaitInspect=false;m_ignoreRouteUntil=m_clock.elapsed()+180;m_geo.resume(true);}m_pending=false;QTimer::singleShot(0,this,&Backend::refresh);}
-void Backend::apply(const QJsonObject& o){if(!o.value("profiles").isArray()){m_ready=false;setError(tr("Invalid helper response."));emit changed();return;}QVariantList next;QSet<QString> present;const qint64 now=m_clock.elapsed();for(auto v:o.value("profiles").toArray()){QVariantMap p=v.toObject().toVariantMap();const QString n=p.value("name").toString();bool a=p.value("active").toBool();if(a){present.insert(n);auto rx=p.value("rx").toString().toULongLong(),tx=p.value("tx").toString().toULongLong();Sample old=m_samples.value(n);bool prior=m_samples.contains(n)&&now>old.at;double elapsed=prior?(now-old.at)/1000.0:0;p["rxRate"]=prior&&rx>=old.rx?(rx-old.rx)/elapsed:0;p["txRate"]=prior&&tx>=old.tx?(tx-old.tx)/elapsed:0;qint64 since=prior?old.since:now;m_samples[n]={rx,tx,now,since};p["uptime"]=(now-since)/1000;}else{p["rxRate"]=0;p["txRate"]=0;p["uptime"]=0;}if(p.value("routingMode").toString().startsWith("apps-")){
+QVariantMap Backend::graphFrame(const QString& name,bool sampleNow){
+ if(!m_opened || !m_ready || !valid(name))return {};
+ auto it=m_samples.find(name);
+ if(it==m_samples.end())return {};
+ const auto now=m_clock.elapsed();
+ if(sampleNow)it->traffic.sample(now,"/sys/class/net/"+name+"/statistics/");
+ return it->traffic.frame(now);
+}
+void Backend::apply(const QJsonObject& o){if(!o.value("profiles").isArray()){m_ready=false;setError(tr("Invalid helper response."));emit changed();return;}QVariantList next;QSet<QString> present;const qint64 now=m_clock.elapsed();for(auto v:o.value("profiles").toArray()){QVariantMap p=v.toObject().toVariantMap();const QString n=p.value("name").toString();bool a=p.value("active").toBool();if(a){present.insert(n);auto rx=p.value("rx").toString().toULongLong(),tx=p.value("tx").toString().toULongLong();
+ const bool known=m_samples.contains(n);
+ auto& prev=m_samples[n];
+ const bool reset=!known || rx<prev.rx || tx<prev.tx;
+ if(reset){prev=Sample{};prev.since=now;}
+ const double dt=(now-prev.at)/1000.0;
+ const bool measured=!reset && dt>0;
+ const double down=measured?(rx-prev.rx)/dt:0;
+ const double up=measured?(tx-prev.tx)/dt:0;
+ if(measured && m_opened)prev.traffic.inspect(now,down,up);
+ p["rxRate"]=down;
+ p["txRate"]=up;
+ prev.rx=rx;prev.tx=tx;prev.at=now;
+ p["uptime"]=(now-prev.since)/1000;
+ }else{p["rxRate"]=0;p["txRate"]=0;p["uptime"]=0;}if(p.value("routingMode").toString().startsWith("apps-")){
  QSettings settings("WG Tray","WG Tray");bool own=p.value("routingUid").toString()==QString::number(getuid());p["autostart"]=own&&settings.value("routing/login/"+n,false).toBool();p["autostartSupported"]=own;p["ownsApps"]=own;p["appCount"]=own?settings.value("routing/apps/"+n).toStringList().size():0;
  }p["handshakeAge"]=p.value("handshake").toLongLong()>0?qMax(qint64(0),QDateTime::currentSecsSinceEpoch()-p.value("handshake").toLongLong()):qint64(-1);next<<p;}for(auto it=m_samples.begin();it!=m_samples.end();){if(!present.contains(it.key()))it=m_samples.erase(it);else++it;}m_profiles=next;m_ready=true;syncShortcuts();emit changed();}
 QString Backend::formatBytes(double n)const{const QStringList units{"B","KiB","MiB","GiB","TiB"};int i=0;while(n>=1024&&i<units.size()-1){n/=1024;++i;}return QString::number(n,'f',i?1:0)+" "+units[i];}QString Backend::formatDuration(double v)const{qint64 n=qMax(qint64(0),qint64(v));return QString("%1:%2:%3").arg(n/3600,2,10,QChar('0')).arg(n/60%60,2,10,QChar('0')).arg(n%60,2,10,QChar('0'));}

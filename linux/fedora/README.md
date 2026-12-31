@@ -1,6 +1,12 @@
-# WG Tray 0.5.6 · Linux
+# WG Tray 0.5.7 · Linux
 
 Native low-resource WireGuard frontend. Fedora KDE Plasma 6 and Linux Mint 22.x amd64 share the same routing and IP-detection implementation. Existing profiles remain in /etc/wireguard, with root-only permissions.
+
+## 0.5.7 · Traffic graph
+
+Open an active tunnel to see its combined download and upload graph. The first valid measurement appears as a point. The line grows on each new sample, including low and idle traffic. Reopening details no longer erases the graph. WG Tray retains up to 40 readings per active tunnel in memory and discards stale history after a minute without a sample.
+
+The detail view reads the interface byte counters once a second while visible. This requires no extra privileged command. If the counters are unavailable, the graph uses normal WireGuard refreshes. The main panel retains its configured refresh interval. No changes to routing or tunnel configuration.
 
 ## 0.5.6 · Desktop launch
 

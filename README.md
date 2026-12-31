@@ -2,7 +2,7 @@
 
 A native desktop tray for switching WireGuard tunnels and choosing which applications or networks use them. WG Tray works with existing profiles on Windows, Fedora KDE and Linux Mint.
 
-**0.5.6 · Preview** — This repository contains the source and build scripts. Verify routing on your machine before relying on it for sensitive traffic.
+**0.5.7 · Preview** — This repository contains the source and build scripts. Verify routing on your machine before relying on it for sensitive traffic.
 
 | Platform | Desktop | Backend | Build and installation |
 | --- | --- | --- | --- |
@@ -10,7 +10,13 @@ A native desktop tray for switching WireGuard tunnels and choosing which applica
 | Fedora x86_64 | KDE Plasma 6 widget | wg-quick, systemd and nftables | [Fedora guide](linux/fedora/README.md) |
 | Linux Mint 22.x amd64 | Qt 6 tray | wg-quick, systemd and nftables | [Mint guide](linux/mint/README.md) |
 
-## What's new in 0.5.6
+## What's new in 0.5.7
+
+Open an active tunnel to see its combined download and upload graph. The first valid measurement appears as a point. The line grows on each new sample, including low and idle traffic. Reopening details no longer erases the graph. WG Tray retains up to 40 readings per active tunnel in memory and discards stale history after a minute without a sample.
+
+The detail view reads the interface byte counters once a second while visible. This requires no extra privileged command. If the counters are unavailable, the graph uses normal WireGuard refreshes. The main panel retains its configured refresh interval. No changes to routing or tunnel configuration.
+
+## 0.5.6
 
 **Use the normal app icon.** On Fedora KDE and Linux Mint, quit the selected app completely, turn on the tunnel and open it from the applications menu or a pinned launcher that uses the same desktop ID. Saved selections carry over. Include and Bypass both work at launch. When the selected tunnel is off, the original command runs normally. Restart the app after changing its routing or turning the tunnel on.
 
@@ -57,7 +63,7 @@ Linux now supports routed launch of compatible Flatpaks in Include and Bypass mo
 
 [Website](https://wgtray.vaggos.dev) · [GitHub Releases](https://github.com/vaggos-thanos/wg-tray/releases/latest) · [Verification](release/README.md)
 
-Choose the x64 Windows setup, the Fedora 44 KDE RPM or the Linux Mint 22.x DEB. From 0.4.5, check for updates in Settings. Users on 0.4.4 and earlier should install 0.5.6 manually once.
+Choose the x64 Windows setup, the Fedora 44 KDE RPM or the Linux Mint 22.x DEB. From 0.4.5, check for updates in Settings. Users on 0.4.4 and earlier should install 0.5.7 manually once.
 
 ## Get started from source
 
@@ -68,7 +74,7 @@ Clone this repository and run the relevant commands from its root. Review the bu
 ~~~powershell
 cd windows
 .\Build.ps1
-.\dist\WG-Tray-0.5.6-Setup-x64.exe
+.\dist\WG-Tray-0.5.7-Setup-x64.exe
 ~~~
 
 **Fedora KDE or Linux Mint** — Choose the appropriate directory and run the installer as your desktop user. The installer builds and tests a local RPM or DEB. It keeps existing profiles in /etc/wireguard.
