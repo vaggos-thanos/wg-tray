@@ -2,7 +2,7 @@ using System;
 namespace WGTray {
  // Only protocol-generated text may be offered for clipboard diagnostics.
  internal sealed class AdminResult : Exception {
-  const string Prefix="WG Tray 0.5.5 / ";
+  const string Prefix="WG Tray 0.5.6 / ";
   AdminResult(string message):base(Prefix+message){}
   public static AdminResult Launch(string action,int code){
    return new AdminResult(action+(code==1223?" / UAC cancelled (1223). No helper ran.":" / PowerShell launch failed (Windows "+code+")."));

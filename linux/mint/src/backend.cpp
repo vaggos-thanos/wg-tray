@@ -28,6 +28,12 @@
 #include <net/if.h>
 namespace {constexpr int MaxConfig=256*1024; const QString Helper=QStringLiteral("/usr/libexec/wg-tray-helper"); bool valid(const QString& n){static const QRegularExpression re(QStringLiteral("\\A[A-Za-z0-9_][A-Za-z0-9_.+=-]{0,14}\\z"));return re.match(n).hasMatch();} QString local(const QString& p){QUrl u(p);return u.isLocalFile()?u.toLocalFile():p;} }
 Backend::Backend(QObject* p):QObject(p){QQmlEngine::setObjectOwnership(&m_geo,QQmlEngine::CppOwnership);m_clock.start();connect(this,&Backend::changed,this,&Backend::logoChanged);connect(this,&Backend::errorChanged,this,&Backend::logoChanged);m_scope.setProgram("/usr/bin/systemctl");m_scope.setStandardOutputFile(QProcess::nullDevice());m_scope.setStandardErrorFile(QProcess::nullDevice());m_scopeTimer.setSingleShot(true);connect(&m_scopeTimer,&QTimer::timeout,this,[this]{m_scope.kill();});connect(&m_scope,&QProcess::finished,this,[this](int c,QProcess::ExitStatus x){scopeFinished(c==0&&x==QProcess::NormalExit);});connect(&m_scope,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)scopeFinished(false);});m_seconds=qBound(2,QSettings("WG Tray","WG Tray").value("ui/refreshSeconds",5).toInt(),30);m_timer.setInterval(m_seconds*1000);connect(&m_timer,&QTimer::timeout,this,&Backend::refresh);m_debounce.setSingleShot(true);m_debounce.setInterval(180);connect(&m_debounce,&QTimer::timeout,this,&Backend::refresh);connect(&m_proc,&QProcess::finished,this,&Backend::finish);connect(&m_proc,&QProcess::started,this,[this]{if(!m_input.isEmpty())m_proc.write(m_input);m_input.clear();m_proc.closeWriteChannel();});connect(&m_proc,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)finish(-1,QProcess::CrashExit);});m_proc.setProgram(QStringLiteral("/usr/bin/pkexec"));m_proc.setProcessChannelMode(QProcess::SeparateChannels);m_proc.setStandardErrorFile(QProcess::nullDevice());m_fd=socket(AF_NETLINK,SOCK_RAW|SOCK_NONBLOCK|SOCK_CLOEXEC,NETLINK_ROUTE);if(m_fd>=0){sockaddr_nl a{};a.nl_family=AF_NETLINK;a.nl_groups=RTMGRP_LINK|RTMGRP_IPV4_ROUTE|RTMGRP_IPV6_ROUTE|RTMGRP_IPV4_IFADDR|RTMGRP_IPV6_IFADDR;if(bind(m_fd,reinterpret_cast<sockaddr*>(&a),sizeof a)==0){m_notifier=new QSocketNotifier(m_fd,QSocketNotifier::Read,this);connect(m_notifier,&QSocketNotifier::activated,this,[this]{networkEvent();});}else{close(m_fd);m_fd=-1;}}if(QFileInfo(QStringLiteral("/etc/wireguard")).isReadable())m_files.addPath(QStringLiteral("/etc/wireguard"));connect(&m_files,&QFileSystemWatcher::directoryChanged,this,[this]{queueRefresh();});QTimer::singleShot(0,this,&Backend::refresh);
+ m_desktopDebounce.setSingleShot(true);
+ connect(&m_desktops,&QFileSystemWatcher::directoryChanged,this,[this]{m_desktopDebounce.start(500);});
+ connect(&m_desktopDebounce,&QTimer::timeout,this,[this]{
+  m_shortcuts.clear();
+  if(m_ready)syncShortcuts();
+ });
  m_updateTimer.setTimerType(Qt::VeryCoarseTimer);
  m_updateTimer.setInterval(15*60*1000);
  connect(&m_updateTimer,&QTimer::timeout,this,[this]{if(autoUpdates())checkUpdates(false);});
@@ -116,7 +122,7 @@ void Backend::finish(int code,QProcess::ExitStatus status){if(!m_busy)return;aut
  }if(!m_loginChecked)QTimer::singleShot(0,this,&Backend::loginStartup);return;}if(op=="up"||op=="down")m_geoActionSucceeded=true;if(op=="down" && name==m_reconnect){m_geoActionSucceeded=true;m_ignoreRouteUntil=m_clock.elapsed()+180;refresh();return;}if(op=="edit"){QByteArray bytes=QByteArray::fromBase64(o.value("content").toString().toLatin1());QString text=QString::fromUtf8(bytes);if(text.toUtf8()!=bytes || bytes.contains('\0'))setError(tr("This configuration is not UTF-8 text. Export or edit it in the terminal instead."));else emit editorLoaded(name,text,o.value("revision").toString());bytes.fill('\0');}else if(op=="export"){QByteArray data=QByteArray::fromBase64(o.value("content").toString().toLatin1());QByteArray p=QFile::encodeName(path);int fd=::open(p.constData(),O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);if(fd<0)setError(tr("Cannot create export file (existing files are never overwritten)."));else{qint64 offset=0;bool ok=true;while(offset<data.size()){ssize_t n=::write(fd,data.constData()+offset,size_t(data.size()-offset));if(n<0&&errno==EINTR)continue;if(n<=0){ok=false;break;}offset+=n;}if(::fsync(fd))ok=false;::close(fd);if(ok)setNotice(tr("Exported with private permissions."));else setError(tr("Export incomplete; remove the partial file manually."));}data.fill('\0');}else {setNotice(tr("Operation completed: %1").arg(name));if(op=="routing"){QSettings settings("WG Tray","WG Tray");settings.setValue("routing/apps/"+name,m_routeApps);if(!m_routeMode.startsWith("apps-"))settings.remove("routing/login/"+name);m_routeApps.clear();emit editorSaved();}else if(op=="save-edit"||op=="create")emit editorSaved();else if(op=="delete"){QSettings settings("WG Tray","WG Tray");settings.remove("routing/login/"+name);settings.remove("routing/apps/"+name);}}if(!m_disconnect.isEmpty()){QTimer::singleShot(0,this,&Backend::nextDisconnect);return;}if(op=="up"||op=="down"){m_geoAwaitInspect=false;m_ignoreRouteUntil=m_clock.elapsed()+180;m_geo.resume(true);}m_pending=false;QTimer::singleShot(0,this,&Backend::refresh);}
 void Backend::apply(const QJsonObject& o){if(!o.value("profiles").isArray()){m_ready=false;setError(tr("Invalid helper response."));emit changed();return;}QVariantList next;QSet<QString> present;const qint64 now=m_clock.elapsed();for(auto v:o.value("profiles").toArray()){QVariantMap p=v.toObject().toVariantMap();const QString n=p.value("name").toString();bool a=p.value("active").toBool();if(a){present.insert(n);auto rx=p.value("rx").toString().toULongLong(),tx=p.value("tx").toString().toULongLong();Sample old=m_samples.value(n);bool prior=m_samples.contains(n)&&now>old.at;double elapsed=prior?(now-old.at)/1000.0:0;p["rxRate"]=prior&&rx>=old.rx?(rx-old.rx)/elapsed:0;p["txRate"]=prior&&tx>=old.tx?(tx-old.tx)/elapsed:0;qint64 since=prior?old.since:now;m_samples[n]={rx,tx,now,since};p["uptime"]=(now-since)/1000;}else{p["rxRate"]=0;p["txRate"]=0;p["uptime"]=0;}if(p.value("routingMode").toString().startsWith("apps-")){
  QSettings settings("WG Tray","WG Tray");bool own=p.value("routingUid").toString()==QString::number(getuid());p["autostart"]=own&&settings.value("routing/login/"+n,false).toBool();p["autostartSupported"]=own;p["ownsApps"]=own;p["appCount"]=own?settings.value("routing/apps/"+n).toStringList().size():0;
- }p["handshakeAge"]=p.value("handshake").toLongLong()>0?qMax(qint64(0),QDateTime::currentSecsSinceEpoch()-p.value("handshake").toLongLong()):qint64(-1);next<<p;}for(auto it=m_samples.begin();it!=m_samples.end();){if(!present.contains(it.key()))it=m_samples.erase(it);else++it;}m_profiles=next;m_ready=true;emit changed();}
+ }p["handshakeAge"]=p.value("handshake").toLongLong()>0?qMax(qint64(0),QDateTime::currentSecsSinceEpoch()-p.value("handshake").toLongLong()):qint64(-1);next<<p;}for(auto it=m_samples.begin();it!=m_samples.end();){if(!present.contains(it.key()))it=m_samples.erase(it);else++it;}m_profiles=next;m_ready=true;syncShortcuts();emit changed();}
 QString Backend::formatBytes(double n)const{const QStringList units{"B","KiB","MiB","GiB","TiB"};int i=0;while(n>=1024&&i<units.size()-1){n/=1024;++i;}return QString::number(n,'f',i?1:0)+" "+units[i];}QString Backend::formatDuration(double v)const{qint64 n=qMax(qint64(0),qint64(v));return QString("%1:%2:%3").arg(n/3600,2,10,QChar('0')).arg(n/60%60,2,10,QChar('0')).arg(n%60,2,10,QChar('0'));}
 
 QUrl Backend::logoUrl()const{QString base=QStringLiteral("/usr/share/wg-tray/");return QUrl::fromLocalFile(base+(!m_error.isEmpty()?"error.svg":!m_ready?"wait.svg":activeCount()?"online.svg":"fallback.svg"));}
@@ -151,6 +157,68 @@ void Backend::loginStartup(){
  }
 }
 QStringList Backend::selectedApps(const QString&name)const{QSettings settings("WG Tray","WG Tray");return settings.value("routing/apps/"+name).toStringList();}
+// Synchronize per-user shortcuts only on selection or desktop entry changes.
+// Keep ordinary status polls independent of the installed app inventory.
+void Backend::syncShortcuts(){
+ QJsonObject choices;
+ for(const auto& item:m_profiles){
+  const auto p=item.toMap();
+  if(!p.value("ownsApps").toBool())continue;
+  const auto name=p.value("name").toString();
+  for(const auto& id:selectedApps(name)){
+   if(id.startsWith("manual:"))continue;
+   auto list=choices.value(id).toArray();list.append(name);choices[id]=list;
+  }
+ }
+ if(m_syncing){m_syncPending=true;return;}
+ const auto fingerprint=QJsonDocument(choices).toJson(QJsonDocument::Compact);
+ if(fingerprint==m_shortcuts)return;
+ const auto base=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+ if(choices.isEmpty()&&!QFileInfo::exists(base+"/wg-tray/launchers.json")){
+  m_shortcuts=fingerprint;return;
+ }
+ QJsonObject wanted;
+ QStringList unavailable;
+ if(!choices.isEmpty()){
+  for(const auto& dir:desktopapps::applications()){
+   if(QDir(dir).exists()&&!m_desktops.directories().contains(dir))m_desktops.addPath(dir);
+  }
+  for(const auto& a:desktopapps::scan()){
+   if(!choices.contains(a.id)||!a.reason.isEmpty()||a.desktop.isEmpty())continue;
+   wanted[a.id]=QJsonObject{{"profiles",choices.value(a.id)},{"source",a.desktop},
+                            {"flatpak",a.source=="Flatpak"?a.args.value(0):QString()}};
+  }
+  for(const auto& id:choices.keys())if(!wanted.contains(id))unavailable<<id;
+ }
+ auto job=new QProcess(this);
+ m_syncing=true;
+ const auto payload=QJsonDocument(wanted).toJson(QJsonDocument::Compact);
+ connect(job,&QProcess::started,this,[job,payload]{job->write(payload);job->closeWriteChannel();});
+ auto finishSync=[this,job,fingerprint,unavailable](bool ok){
+  m_syncing=false;
+  auto result=QJsonDocument::fromJson(job->readAllStandardOutput());
+  job->deleteLater();
+  auto skipped=unavailable;
+  if(ok&&result.isArray()){
+   m_shortcuts=fingerprint;
+   for(const auto& id:result.array())skipped<<id.toString();
+  }else{
+   m_shortcuts.clear();
+   setError(tr("Menu routing failed. Use Run until shortcuts are refreshed."));
+  }
+  if(!skipped.isEmpty())
+   setError(tr("Use Run for unavailable or custom menu entries: %1").arg(skipped.join(", ")));
+  if(m_syncPending){m_syncPending=false;syncShortcuts();}
+ };
+ connect(job,&QProcess::finished,this,[finishSync](int code,QProcess::ExitStatus status){
+  finishSync(code==0&&status==QProcess::NormalExit);
+ });
+ connect(job,&QProcess::errorOccurred,this,[finishSync](QProcess::ProcessError e){
+  if(e==QProcess::FailedToStart)finishSync(false);
+ });
+ job->start("/usr/libexec/wg-tray-flatpak",{"--sync"});
+}
+
 // A list edit changes only which launches use the existing slice.
 bool Backend::saveApps(const QString &name,const QString &mode,const QString &revision,
                        const QStringList &previous,const QStringList &apps){
@@ -197,7 +265,8 @@ bool Backend::saveApps(const QString &name,const QString &mode,const QString &re
   if(row.value("name").toString()==name){row["appCount"]=apps.size();item=row;break;}
  }
  emit changed();
- setNotice(tr("Saved for new launches. Restart changed apps, not the VPN."));
+ syncShortcuts();
+ setNotice(tr("Saved. Quit changed apps fully and reopen from the menu."));
  return true;
 }
 void Backend::saveRouting(const QString&name,const QString&mode,const QString&rules,const QString&rev,const QStringList&apps,bool storeDns){

@@ -64,6 +64,11 @@ private:
  QString m_updateMessage,m_nextVersion;
  QString m_reconnect,m_reconnectRev;
  QHash<QString,QString> m_icons;
+ void syncShortcuts();
+ QByteArray m_shortcuts;
+ bool m_syncing=false,m_syncPending=false;
+ QFileSystemWatcher m_desktops;
+ QTimer m_desktopDebounce;
  bool m_iconsLoaded=false;
  bool m_flatLaunching=false;
  QTimer m_updateTimer;

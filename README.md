@@ -2,7 +2,7 @@
 
 A native desktop tray for switching WireGuard tunnels and choosing which applications or networks use them. WG Tray works with existing profiles on Windows, Fedora KDE and Linux Mint.
 
-**0.5.5 · Preview** — This repository contains the source and build scripts. Verify routing on your machine before relying on it for sensitive traffic.
+**0.5.6 · Preview** — This repository contains the source and build scripts. Verify routing on your machine before relying on it for sensitive traffic.
 
 | Platform | Desktop | Backend | Build and installation |
 | --- | --- | --- | --- |
@@ -10,9 +10,17 @@ A native desktop tray for switching WireGuard tunnels and choosing which applica
 | Fedora x86_64 | KDE Plasma 6 widget | wg-quick, systemd and nftables | [Fedora guide](linux/fedora/README.md) |
 | Linux Mint 22.x amd64 | Qt 6 tray | wg-quick, systemd and nftables | [Mint guide](linux/mint/README.md) |
 
-## What's new in 0.5.5
+## What's new in 0.5.6
 
-On Fedora KDE and Mint, quit selected apps completely. **Reconnect** the app tunnel once after upgrading, then start each app through **Routing → Apps → Run**. Upgrading does not restart a running tunnel. Existing sockets keep their previous routing. The desktop IP shown by WG Tray is separate from the selected app's IP.
+**Use the normal app icon.** On Fedora KDE and Linux Mint, quit the selected app completely, turn on the tunnel and open it from the applications menu or a pinned launcher that uses the same desktop ID. Saved selections carry over. Include and Bypass both work at launch. When the selected tunnel is off, the original command runs normally. Restart the app after changing its routing or turning the tunnel on.
+
+WG Tray creates per-user shortcuts in `$XDG_DATA_HOME/applications` (normally `~/.local/share/applications`) and removes its unmodified copies when no profile selects them. It keeps existing custom launchers intact. No additional daemon or system-wide changes are required. If a pinned icon points directly at an old file, unpin it and pin the entry from the menu again.
+
+Use **Run** for manual paths, custom shortcuts and unsupported desktop commands. Direct terminal commands, independent services, existing sockets and separate D-Bus activation are outside menu integration. System DNS can travel outside the VPN. Check the IP inside the app. Before uninstalling, restore Original routing. To clean up generated entries manually after closing WG Tray, run `/usr/libexec/wg-tray-flatpak --restore` as your desktop user.
+
+## 0.5.5
+
+On Fedora KDE and Mint, quit selected apps completely. **Reconnect** the app tunnel once after upgrading, then reopen the apps. Upgrading does not restart a running tunnel. Existing sockets keep their previous routing. The desktop IP shown by WG Tray is separate from the selected app's IP.
 
 The app routing guard checks the final output interface after rerouting. Marked traffic uses the source address of its intended egress. A test with two WireGuard peers reproduced an HTTP timeout with the previous rules, even with a valid route. The corrected rules passed the same test and kept the unselected client off the tunnel.
 
@@ -36,7 +44,7 @@ After a verified upgrade, only WG Tray relaunches on Windows and Mint. On Fedora
 
 From 0.5.1, use **Settings → Updates → Download & install** once (**Update WG Tray** in Windows Settings). On Mint click **Restart WG Tray** this time. From 0.5.0 or earlier use the previous installer or download action. Custom Linux source channels remain download-only.
 
-Linux now supports routed launch of compatible Flatpaks in Include and Bypass modes. Quit the app completely, select it in **Routing → Apps**, choose **Apply apps**, then **Run** from WG Tray with the tunnel active. Starting it from the desktop does not use this routing group. Snap remains unsupported.
+Linux now supports routed launch of compatible Flatpaks in Include and Bypass modes. Quit the app completely, select it in **Routing → Apps**, choose **Apply apps**, then open it from the menu with the tunnel active (0.5.6+). Snap remains unsupported.
 
 ## 0.5.0
 
@@ -49,7 +57,7 @@ Linux now supports routed launch of compatible Flatpaks in Include and Bypass mo
 
 [Website](https://wgtray.vaggos.dev) · [GitHub Releases](https://github.com/vaggos-thanos/wg-tray/releases/latest) · [Verification](release/README.md)
 
-Choose the x64 Windows setup, the Fedora 44 KDE RPM or the Linux Mint 22.x DEB. From 0.4.5, check for updates in Settings. Users on 0.4.4 and earlier should install 0.5.5 manually once.
+Choose the x64 Windows setup, the Fedora 44 KDE RPM or the Linux Mint 22.x DEB. From 0.4.5, check for updates in Settings. Users on 0.4.4 and earlier should install 0.5.6 manually once.
 
 ## Get started from source
 
@@ -60,7 +68,7 @@ Clone this repository and run the relevant commands from its root. Review the bu
 ~~~powershell
 cd windows
 .\Build.ps1
-.\dist\WG-Tray-0.5.5-Setup-x64.exe
+.\dist\WG-Tray-0.5.6-Setup-x64.exe
 ~~~
 
 **Fedora KDE or Linux Mint** — Choose the appropriate directory and run the installer as your desktop user. The installer builds and tests a local RPM or DEB. It keeps existing profiles in /etc/wireguard.
@@ -73,7 +81,7 @@ cd linux/fedora  # use linux/mint on Linux Mint
 ## Using app routing
 
 - On Windows, open **Routing → Apps** and choose the executable paths. **Apply & reconnect** restarts the WireSock connection once. Traffic can use the regular network during this gap.
-- On Linux, **Apply apps** edits the launch list without restarting the tunnel. Close existing instances, then use **Run** in WG Tray. Removed applications should be started normally. Selecting a name does not reroute running processes. Flatpaks use their default command. Check per-app traffic, including DNS and IPv6, before relying on routing.
+- On Linux, **Apply apps** edits the launch list without restarting the tunnel. Close existing instances, then reopen from the menu. Removed applications should be started normally. Selecting a name does not reroute running processes. Flatpaks use their default command. Check per-app traffic, including DNS and IPv6, before relying on routing.
 - Multiple native tunnels can coexist when address ranges, routes and DNS settings are compatible. Review conflict warnings. A running interface alone does not establish a successful handshake.
 
 ## Privacy and limitations

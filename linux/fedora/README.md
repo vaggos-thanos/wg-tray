@@ -1,10 +1,18 @@
-# WG Tray 0.5.5 · Linux
+# WG Tray 0.5.6 · Linux
 
 Native low-resource WireGuard frontend. Fedora KDE Plasma 6 and Linux Mint 22.x amd64 share the same routing and IP-detection implementation. Existing profiles remain in /etc/wireguard, with root-only permissions.
 
+## 0.5.6 · Desktop launch
+
+**Use the normal app icon.** On Fedora KDE and Linux Mint, quit the selected app completely, turn on the tunnel and open it from the applications menu or a pinned launcher that uses the same desktop ID. Saved selections carry over. Include and Bypass both work at launch. When the selected tunnel is off, the original command runs normally. Restart the app after changing its routing or turning the tunnel on.
+
+WG Tray creates per-user shortcuts in `$XDG_DATA_HOME/applications` (normally `~/.local/share/applications`) and removes its unmodified copies when no profile selects them. It keeps existing custom launchers intact. No additional daemon or system-wide changes are required. If a pinned icon points directly at an old file, unpin it and pin the entry from the menu again.
+
+Use **Run** for manual paths, custom shortcuts and unsupported desktop commands. Direct terminal commands, independent services, existing sockets and separate D-Bus activation are outside menu integration. System DNS can travel outside the VPN. Check the IP inside the app. Before uninstalling, restore Original routing. To clean up generated entries manually after closing WG Tray, run `/usr/libexec/wg-tray-flatpak --restore` as your desktop user.
+
 ## 0.5.5 · App routing
 
-On Fedora KDE and Mint, quit selected apps completely. **Reconnect** the app tunnel once after upgrading, then start each app through **Routing → Apps → Run**. Upgrading does not restart a running tunnel. Existing sockets keep their previous routing. The desktop IP shown by WG Tray is separate from the selected app's IP.
+On Fedora KDE and Mint, quit selected apps completely. **Reconnect** the app tunnel once after upgrading, then reopen the apps. Upgrading does not restart a running tunnel. Existing sockets keep their previous routing. The desktop IP shown by WG Tray is separate from the selected app's IP.
 
 The app routing guard checks the final output interface after rerouting. Marked traffic uses the source address of its intended egress. A test with two WireGuard peers reproduced an HTTP timeout with the previous rules, even with a valid route. The corrected rules passed the same test and kept the unselected client off the tunnel.
 
@@ -37,9 +45,9 @@ From 0.5.1, use **Settings → Updates → Download & install** once (**Update W
 
 The helper checks the signed release and package digest again before running apt or dnf. If installation fails, check the installed version and package manager before retrying.
 
-Linux now supports routed launch of compatible Flatpaks in Include and Bypass modes. Quit the app completely, select it in **Routing → Apps**, choose **Apply apps**, then **Run** from WG Tray with the tunnel active. Starting it from the desktop does not use this routing group. Snap remains unsupported.
+Linux now supports routed launch of compatible Flatpaks in Include and Bypass modes. Quit the app completely, select it in **Routing → Apps**, choose **Apply apps**, then open it from the menu with the tunnel active (0.5.6+). Snap remains unsupported.
 
-Test with the exported Stremio Flatpak entry. This requires a user systemd session, cgroup v2, busctl, Flatpak and a runtime with /bin/sh. An unprivileged launcher starts a waiting shell inside the sandbox. It asks user systemd to place that process in the routing slice and verifies the cgroup and active profile before releasing the default app command. A failed check stops launch. No Flatpak permission overrides are applied. Custom commands, desktop arguments, existing sockets, separate background services and portal traffic are outside this mechanism. Check the actual app connection, DNS and IPv6 independently.
+Test with the exported Stremio Flatpak entry. This requires a user systemd session, cgroup v2, busctl, Flatpak and a runtime with /bin/sh. An unprivileged launcher starts a waiting shell inside the sandbox. It asks user systemd to place that process in the routing slice and verifies the cgroup and active profile before releasing the default app command. A failed check stops launch. No Flatpak permission overrides are applied. Custom commands, existing sockets, separate background services and portal traffic are outside this mechanism. Check the actual app connection, DNS and IPv6 independently.
 
 ## 0.5.0
 

@@ -1,6 +1,9 @@
 #!/usr/bin/python3 -I
-"""One-shot unprivileged launcher for explicitly selected Flatpak applications."""
+"""One-shot unprivileged launcher for explicitly selected desktop applications."""
 import configparser
+import fcntl
+import hashlib
+import tempfile
 import json
 import os
 from pathlib import Path
@@ -41,25 +44,43 @@ def output(argv):
     return subprocess.check_output(argv, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                    timeout=8, text=True, encoding="utf-8")
 
-def command_for(app):
-    running = output([FLATPAK, "ps", "--columns=application"]).splitlines()
-    need(app not in {line.strip() for line in running}, "Quit this Flatpak completely, then use Run again.")
+def command_for(app, options=None):
+    if options is None:
+        running=output([FLATPAK,"ps","--columns=application"]).splitlines()
+        need(app not in {line.strip() for line in running},"Quit this Flatpak completely, then try again.")
+    else:
+        # A browser can delegate a second window or URL to an existing
+        # instance. Accept it only if its sandbox already uses our slice.
+        for line in output([FLATPAK,"ps","--columns=application,child-pid"]).splitlines():
+            parts=line.split()
+            if parts and parts[0]==app:
+                need(len(parts)==2 and parts[1].isdigit() and group(int(parts[1])).startswith(SLICE+"/"),
+                     "Quit this Flatpak completely and reopen it from the menu.")
     metadata = configparser.ConfigParser(interpolation=None, strict=False)
     metadata.read_string(output([FLATPAK, "info", "--show-metadata", app]))
     command = metadata.get("Application", "command", fallback="")
     need(metadata.get("Application", "name", fallback="")==app and
          re.fullmatch(r"[A-Za-z0-9_/.+][A-Za-z0-9_/.+-]*", command),
          "This Flatpak needs an unsupported launch command.")
+    for option in options or []:
+        if option.startswith("--command="):
+            need(option[10:] in (command, "/app/bin/"+command),"Custom Flatpak command. Use Run in WG Tray.")
     return command
 
-def verify_tunnel(name, mode, revision, inode):
+def inspect_profiles():
     status = json.loads(output(["/usr/bin/pkexec","--disable-internal-agent",
                                 "/usr/libexec/wg-tray-helper","inspect"]))
+    profiles=status["profiles"]
+    need(isinstance(profiles,list) and all(isinstance(p.get("active"),bool)
+         and isinstance(p.get("name"),str) for p in profiles),"Could not verify tunnel status.")
+    return profiles
+
+def verify_tunnel(name, mode, revision, inode):
     need(any(p.get("name")==name and p.get("active") and p.get("managed") and not p.get("blocked")
              and p.get("routingUid")==str(UID) and p.get("appScopeReady")
              and p.get("routingMode")==mode and p.get("revision")==revision
              and p.get("appScopeInode")==str(inode) and not p.get("routingError")
-             for p in status["profiles"]), "The active app tunnel changed. Reconnect and try again.")
+             for p in inspect_profiles()), "The active app tunnel changed. Reconnect and try again.")
 
 def group(pid):
     lines = Path(f"/proc/{pid}/cgroup").read_text().splitlines()
@@ -91,15 +112,16 @@ def place(pid):
         time.sleep(0.05)
     raise Refused("The sandbox did not enter the routing group. Launch stopped.")
 
-def launch(app,name,mode,revision,inode):
+def launch(app,name,mode,revision,inode,options=None,args=()):
     need(UID!=0 and os.geteuid()==UID and len(app)<=255 and APP_ID.fullmatch(app)
          and mode in ("apps-include","apps-bypass") and inode>0 and ROOT.stat().st_ino==inode,
          "Invalid app or inactive routing group.")
-    command=command_for(app)
+    command=command_for(app,options)
+    flags=[v for v in options or [] if not v.startswith("--command=")]
     host,child=socket.socketpair()
     with host,child:
         host.setsockopt(socket.SOL_SOCKET,socket.SO_PASSCRED,1)
-        proc=subprocess.Popen([FLATPAK,"run","--command=/bin/sh",app,"-c",GATE,"wg-tray",app,command],
+        proc=subprocess.Popen([FLATPAK,"run",*flags,"--command=/bin/sh",app,"-c",GATE,"wg-tray",app,command,*args],
                               stdin=child,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
                               start_new_session=True)
         child.close()
@@ -116,13 +138,164 @@ def launch(app,name,mode,revision,inode):
         except subprocess.TimeoutExpired:
             pass
 
+# The desktop resolves user entries first. Keep the vendor ID (including
+# pinned shortcuts), field codes, localized names, icons and desktop actions.
+# Only rewrite exact copies that we created and still own.
+DESKTOP = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.+-]*\.desktop")
+PREFIX = "# WG Tray desktop v1\n"
+LAUNCHER = "/usr/libexec/wg-tray-flatpak"
+DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")
+APPS = DATA/"applications"
+STATE = DATA/"wg-tray"/"launchers.json"
+
+def wrap(entry, raw):
+    need(DESKTOP.fullmatch(entry) and len(entry)<=255 and len(raw)<=65536 and b"\0" not in raw,
+         "Unsupported desktop entry.")
+    lines=[PREFIX]
+    section=""
+    main=False
+    for line in raw.decode("utf-8").splitlines():
+        stripped=line.strip()
+        if stripped.startswith("["):
+            section=stripped
+        key,sep,value=stripped.partition("=")
+        if sep and (section=="[Desktop Entry]" or section.startswith("[Desktop Action ")):
+            if key.strip()=="Exec":
+                need(value.strip() and LAUNCHER not in value, "Invalid desktop command.")
+                line=f"Exec={LAUNCHER} --desktop {entry} {value.strip()}"
+                main |= section=="[Desktop Entry]"
+            elif key.strip()=="DBusActivatable":
+                line="DBusActivatable=false"
+            elif key.strip()=="X-KDE-SubstituteUID" and value.strip().lower()=="true":
+                raise Refused("Privileged desktop entry.")
+        lines.append(line+"\n")
+    need(main,"Missing desktop command.")
+    return "".join(lines).encode()
+
+def atomic(path, data, create=False):
+    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f:
+        temp=Path(f.name)
+        try:
+            f.write(data)
+            f.flush()
+            if create:
+                os.link(temp,path)
+            else:
+                os.replace(temp,path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+def records():
+    if not STATE.exists():
+        return {}
+    result=json.loads(STATE.read_bytes())
+    need(isinstance(result,dict) and all(DESKTOP.fullmatch(k) for k in result),"Invalid desktop state.")
+    return result
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def sync(wanted):
+    need(DATA.is_absolute() and isinstance(wanted,dict),"Invalid desktop settings.")
+    STATE.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    APPS.mkdir(parents=True,exist_ok=True)
+    with (STATE.parent/"launchers.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        old=records()
+        new={}
+        skipped=[]
+        changed=False
+        for key in sorted(set(old)|set(wanted)):
+            try:
+                need(DESKTOP.fullmatch(key) and len(key)<=255,"Unsupported desktop ID.")
+                target=APPS/key
+                exists=target.exists()
+                need(not target.is_symlink() and (not exists or (
+                    key in old and target.is_file() and target.stat().st_uid==UID
+                    and target.stat().st_size<=262144 and digest(target.read_bytes())==old[key]["sha"])),
+                    "Custom launcher already exists.")
+                if key not in wanted:
+                    if exists:
+                        target.unlink()
+                        changed=True
+                    continue
+                spec=wanted[key]
+                source=Path(spec["source"])
+                need(source.is_absolute() and source.is_file() and source.stat().st_size<=65536,
+                     "Desktop source missing.")
+                content=wrap(key,source.read_bytes())
+                need(len(content)<=262144,"Desktop entry too large.")
+                sha=digest(content)
+                if not exists or sha!=old[key]["sha"]:
+                    atomic(target,content,create=not exists)
+                    changed=True
+                new[key]=dict(sha=sha,profiles=spec["profiles"],flatpak=spec["flatpak"])
+            except (OSError,ValueError,Refused):
+                if key in old:
+                    new[key]=old[key]
+                skipped.append(key)
+        if old!=new:
+            atomic(STATE,json.dumps(new,sort_keys=True).encode())
+    if changed:
+        # Both desktops monitor the directory. Refresh KDE's service cache
+        # immediately as well, once per batch, never for a status poll.
+        if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP","") and os.access("/usr/bin/kbuildsycoca6",os.X_OK):
+            subprocess.Popen(["/usr/bin/kbuildsycoca6"],stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+    return skipped
+
+def desktop(entry,argv):
+    need(argv and DESKTOP.fullmatch(entry),"Invalid desktop launch.")
+    record=records().get(entry)
+    need(record and digest((APPS/entry).read_bytes())==record["sha"],
+         "Launcher changed. Reopen WG Tray to refresh shortcuts.")
+    status=inspect_profiles()
+    matches=[p for p in status if p.get("active") and p.get("name") in record["profiles"]]
+    need(any(p.get("name") in record["profiles"] for p in status),
+         "Routing profile missing. Reopen WG Tray to update shortcuts.")
+    if not matches:
+        # No selected tunnel active. Keep the exact original desktop arguments.
+        return os.execvp(argv[0],argv)
+    p=matches[0]
+    mode=p.get("routingMode")
+    need(len(matches)==1 and p.get("managed") and not p.get("blocked") and
+         p.get("routingUid")==str(UID) and not p.get("routingError") and
+         mode in ("apps-include","apps-bypass") and p.get("appScopeReady") and
+         str(ROOT.stat().st_ino)==p.get("appScopeInode"),
+         "Application routing is unavailable. Reconnect in WG Tray.")
+    app=record["flatpak"]
+    if not app:
+        return os.execv("/usr/bin/systemd-run",["systemd-run","--user","--scope",
+                        "--quiet","--slice=wgtrayapps.slice","--",*argv])
+    # Only accept a direct Flatpak export. Keep the sandbox gate in control
+    # of the command. Never interpret a URL or filename as shell text.
+    need(argv[0] in ("flatpak",FLATPAK) and argv[1:2]==["run"] and app in argv[2:],
+         "Unsupported Flatpak shortcut. Use Run in WG Tray.")
+    idx=argv.index(app,2)
+    options=argv[2:idx]
+    need(all(re.fullmatch(r"--(?:arch|branch)=[A-Za-z0-9._-]+|--command=[A-Za-z0-9_./+-]+|--file-forwarding",v)
+             for v in options),"Unsupported Flatpak options. Use Run in WG Tray.")
+    return launch(app,p["name"],mode,p["revision"],int(p["appScopeInode"]),options,argv[idx+1:])
+
+def report(message):
+    print(message)
+    if sys.argv[1:2]==["--desktop"] and os.access("/usr/bin/notify-send",os.X_OK):
+        subprocess.run(["/usr/bin/notify-send","WG Tray",message],check=False)
+    sys.exit(1)
+
 if __name__=="__main__":
     try:
-        app,name,mode,revision,number=sys.argv[1:]
-        launch(app,name,mode,revision,int(number))
+        need(UID!=0 and os.geteuid()==UID,"Run as the desktop user.")
+        if sys.argv[1:]==["--sync"]:
+            print(json.dumps(sync(json.load(sys.stdin))))
+        elif sys.argv[1:]==["--restore"]:
+            need(not sync({}),"Some custom desktop files were left untouched.")
+        elif sys.argv[1:2]==["--desktop"]:
+            desktop(sys.argv[2],sys.argv[3:])
+        else:
+            app,name,mode,revision,number=sys.argv[1:]
+            launch(app,name,mode,revision,int(number))
     except Refused as error:
-        print(str(error))
-        sys.exit(1)
+        report(str(error))
     except Exception:
-        print("Flatpak launch failed. Check Flatpak, user systemd and the active tunnel.")
-        sys.exit(1)
+        report("Launch failed. Check WG Tray, the app and your user session.")

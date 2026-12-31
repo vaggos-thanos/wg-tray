@@ -19,7 +19,7 @@
 #include <QSaveFile>
 #include <QRegularExpression>
 namespace desktopapps {
-struct App {QString id,name,icon,exe;QStringList args;QString source,reason;};
+struct App {QString id,name,icon,exe;QStringList args;QString source,reason,desktop;};
 inline QStringList flatpakRoots(){return {QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)+"/flatpak/exports/share",QDir::homePath()+"/.local/share/flatpak/exports/share","/var/lib/flatpak/exports/share"};}
 inline QStringList applications(){
  auto dirs=QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
@@ -58,14 +58,16 @@ inline QList<App> scan(){
   while(it.hasNext()&&result.size()<1500){
    const QString file=it.next();QString id=QDir(dir).relativeFilePath(file);id.replace('/','-');
    if(seen.contains(id))continue;
-   seen.insert(id);
    QFile f(file);if(!f.open(QIODevice::ReadOnly)||f.size()>65536)continue;
+   // Our user override keeps the same ID. Discover the original below it.
+   if(f.peek(21).startsWith("# WG Tray desktop v1\n"))continue;
+   seen.insert(id);
    QString section;QMap<QString,QString> entries;while(!f.atEnd()){auto l=QString::fromUtf8(f.readLine()).trimmed();if(l.startsWith('[')){section=l;continue;}if(section!="[Desktop Entry]"||l.startsWith('#'))continue;auto n=l.indexOf('=');if(n>0)entries.insert(l.left(n),l.mid(n+1));}
    if(entries.value("Type")!="Application"||entries.value("Hidden")=="true"||entries.value("NoDisplay")=="true"||entries.value("Terminal")=="true")continue;
    auto args=QProcess::splitCommand(entries.value("Exec"));
    if(args.isEmpty()||entries.value("Name").isEmpty())continue;
    auto exe=args.takeFirst();auto path=QStandardPaths::findExecutable(exe);
-   App a{id,entries.value("Name").left(120),entries.value("Icon"),path,{},"Native",{}};
+   App a{id,entries.value("Name").left(120),entries.value("Icon"),path,{},"Native",{},file};
    const bool flatpak=!entries.value("X-Flatpak").isEmpty()||path.endsWith("/flatpak")||dir.contains("/flatpak/exports/");
    if(flatpak){
     a.source="Flatpak";
@@ -102,7 +104,7 @@ inline QList<App> scan(){
     if(!item.icon.isEmpty()){icon=item.icon;break;}
    }
   }
-  result<<App{id,base,icon,path,{},image?"AppImage":"Manual",{}};
+  result<<App{id,base,icon,path,{},image?"AppImage":"Manual",{},{}};
  }
  std::sort(result.begin(),result.end(),[](const App&a,const App&b){return a.name.compare(b.name,Qt::CaseInsensitive)<0;});return result;
 }
